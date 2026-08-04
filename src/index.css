@@ -4,9 +4,14 @@
   body {
     font-family: 'Inter', sans-serif;
   }
-  h1, h2, h3, .font-headline {
+
+  h1,
+  h2,
+  h3,
+  .font-headline {
     font-family: 'Hanken Grotesk', sans-serif;
   }
+
   .font-mono-data {
     font-family: 'JetBrains Mono', monospace;
   }
@@ -43,13 +48,31 @@
 }
 
 @keyframes pulseExtreme {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.7; transform: scale(1.02); }
+
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.7;
+    transform: scale(1.02);
+  }
 }
 
 @keyframes pulseRing {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.5; transform: scale(1.4); }
+
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.5;
+    transform: scale(1.4);
+  }
 }
 
 .bg-heatmap {
@@ -61,13 +84,16 @@
   width: 6px;
   height: 6px;
 }
+
 ::-webkit-scrollbar-track {
   background: #11131b;
 }
+
 ::-webkit-scrollbar-thumb {
   background: #32343d;
   border-radius: 9999px;
 }
+
 ::-webkit-scrollbar-thumb:hover {
   background: #434655;
 }

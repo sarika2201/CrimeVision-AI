@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ViewMode, IncidentAlert } from './types';
 import { INITIAL_ALERTS } from './data/mockData';
 import { Header } from './components/Header';
@@ -11,6 +11,7 @@ import { BottomNavBar } from './components/BottomNavBar';
 import { EmergencyModal } from './components/EmergencyModal';
 import { ReportModal } from './components/ReportModal';
 import { AIChatDrawer } from './components/AIChatDrawer';
+import { useAuth } from './context/AuthContext';
 
 import { HomeView } from './views/HomeView';
 import { DashboardView } from './views/DashboardView';
@@ -20,15 +21,51 @@ import { AlertsView } from './views/AlertsView';
 import { ProfileView } from './views/ProfileView';
 
 export default function App() {
+  const { user, logout } = useAuth();
   const [currentView, setCurrentView] = useState<ViewMode>('home');
   const [alerts, setAlerts] = useState<IncidentAlert[]>(INITIAL_ALERTS);
   const [isSOSOpen, setIsSOSOpen] = useState<boolean>(false);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
   const [isAIChatOpen, setIsAIChatOpen] = useState<boolean>(false);
+  const [newCitizenAlert, setNewCitizenAlert] = useState<IncidentAlert | null>(null);
+
+  const fetchAlerts = useCallback(async () => {
+    try {
+      const res = await fetch('/api/incidents', { credentials: 'include' });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data)) {
+          setAlerts(json.data);
+        }
+      }
+    } catch (err) {
+      console.warn('Could not fetch incidents from API:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchAlerts();
+  }, [fetchAlerts]);
 
   const handleAddReport = (newAlert: IncidentAlert) => {
-    setAlerts((prev) => [newAlert, ...prev]);
+    setNewCitizenAlert(newAlert);
+    setAlerts((prev) => {
+      const exists = prev.some((a) => a.id === newAlert.id);
+      if (exists) return prev;
+      return [newAlert, ...prev];
+    });
+    fetchAlerts();
   };
+
+  useEffect(() => {
+    if (currentView === 'admin' && user?.role !== 'admin') setCurrentView('home');
+  }, [currentView, user]);
+
+  useEffect(() => {
+    if (!newCitizenAlert) return;
+    const timeout = window.setTimeout(() => setNewCitizenAlert(null), 7000);
+    return () => window.clearTimeout(timeout);
+  }, [newCitizenAlert]);
 
   return (
     <div className="min-h-screen bg-[#11131b] text-[#e1e2ed] flex flex-col font-sans selection:bg-blue-600 selection:text-white relative overflow-x-hidden">
@@ -37,6 +74,8 @@ export default function App() {
         currentView={currentView}
         onSelectView={setCurrentView}
         onOpenSOS={() => setIsSOSOpen(true)}
+        user={user}
+        onLogout={logout}
       />
 
       {/* Main View Container */}
@@ -48,11 +87,12 @@ export default function App() {
           />
         )}
 
-        {currentView === 'dashboard' && (
+        {(currentView === 'dashboard' || (currentView === 'admin' && user?.role === 'admin')) && (
           <DashboardView
             onSelectView={setCurrentView}
             onOpenReportModal={() => setCurrentView('reports')}
             alerts={alerts}
+            user={user}
           />
         )}
 
@@ -68,10 +108,16 @@ export default function App() {
           <AlertsView
             alerts={alerts}
             onOpenReportModal={() => setCurrentView('reports')}
+            onRefreshAlerts={fetchAlerts}
           />
         )}
 
-        {currentView === 'profile' && <ProfileView />}
+        {currentView === 'profile' && (
+          <ProfileView
+            user={user}
+            onLogout={logout}
+          />
+        )}
       </main>
 
       {/* Floating AI Safety Advisor Toggle Button */}
@@ -101,6 +147,26 @@ export default function App() {
       />
 
       <AIChatDrawer isOpen={isAIChatOpen} onClose={() => setIsAIChatOpen(false)} />
+      {newCitizenAlert && (
+        <button
+          type="button"
+          onClick={() => {
+            setCurrentView('alerts');
+            setNewCitizenAlert(null);
+          }}
+          className="fixed right-4 top-20 z-50 max-w-sm rounded-xl border border-red-400/40 bg-[#1d1f27]/95 p-4 text-left shadow-xl backdrop-blur-md"
+          aria-label="Open new citizen alert"
+        >
+          <span className="flex items-start gap-3">
+            <span className="material-symbols-outlined text-red-400">notification_important</span>
+            <span>
+              <span className="block font-mono-data text-[10px] uppercase tracking-wider text-red-300">New citizen alert</span>
+              <span className="mt-1 block text-sm font-semibold text-white">{newCitizenAlert.title}</span>
+              <span className="mt-1 block text-xs text-[#c3c6d7]">{newCitizenAlert.location} - Tap to view alerts</span>
+            </span>
+          </span>
+        </button>
+      )}
     </div>
   );
 }

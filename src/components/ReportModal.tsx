@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { IncidentAlert } from '../types';
+import { useAuth } from '../context/AuthContext';
 
 interface ReportModalProps {
   isOpen: boolean;
@@ -8,9 +9,11 @@ interface ReportModalProps {
 }
 
 export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, onAddReport }) => {
+  const { user } = useAuth();
   const [category, setCategory] = useState<string>('Suspicious Activity');
   const [location, setLocation] = useState<string>('5th & Elm St');
   const [description, setDescription] = useState<string>('');
+  const [photo, setPhoto] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [aiTriageResult, setAiTriageResult] = useState<any>(null);
 
@@ -32,6 +35,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, onAdd
 
     setIsSubmitting(true);
     try {
+      // 1. Analyze report via AI Triage endpoint
       const res = await fetch('/api/analyze-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -40,18 +44,52 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, onAdd
       const data = await res.json();
       setAiTriageResult(data);
 
-      const newAlert: IncidentAlert = {
-        id: `alt-${Date.now()}`,
-        title: `${data.assessedCategory || category} Report`,
-        category: (data.assessedCategory as any) || category,
-        severity: (data.assessedSeverity as any) || 'High',
-        location: location || 'Current Location',
-        distance: '0.1 mi away',
-        timestamp: 'Just now',
-        description: description,
-        status: 'Dispatched',
-        sector: 'Active Zone'
-      };
+      const title = `${data.assessedCategory || category} Report`;
+      const assessedCategory = (data.assessedCategory as any) || category;
+      const severity = (data.assessedSeverity as any) || 'High';
+
+      // 2. Persist incident via REST API POST /api/incidents
+      let newAlert: IncidentAlert;
+      try {
+        const incidentData = new FormData();
+        incidentData.append('title', title);
+        incidentData.append('category', assessedCategory);
+        incidentData.append('severity', severity);
+        incidentData.append('location', location || 'Current Location');
+        incidentData.append('distance', '0.1 mi away');
+        incidentData.append('timestamp', 'Just now');
+        incidentData.append('description', description);
+        incidentData.append('status', 'Dispatched');
+        incidentData.append('sector', 'Active Zone');
+        if (user) incidentData.append('userId', user.id);
+        if (photo) incidentData.append('photos', photo);
+
+        const postRes = await fetch('/api/incidents', {
+          method: 'POST',
+          body: incidentData,
+        });
+
+        if (postRes.ok) {
+          const postJson = await postRes.json();
+          newAlert = postJson.data;
+        } else {
+          throw new Error('Failed to post incident');
+        }
+      } catch (postErr) {
+        console.warn('POST /api/incidents fallback to local object:', postErr);
+        newAlert = {
+          id: `alt-${Date.now()}`,
+          title,
+          category: assessedCategory,
+          severity,
+          location: location || 'Current Location',
+          distance: '0.1 mi away',
+          timestamp: 'Just now',
+          description,
+          status: 'Dispatched',
+          sector: 'Active Zone'
+        };
+      }
 
       setTimeout(() => {
         onAddReport(newAlert);
@@ -66,6 +104,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, onAdd
   const handleDone = () => {
     setAiTriageResult(null);
     setDescription('');
+    setPhoto(null);
     onClose();
   };
 
@@ -135,6 +174,22 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, onAdd
                 className="w-full bg-[#191b23] rounded border border-[#434655] p-3 text-sm text-white focus:outline-none focus:border-[#b4c5ff]"
                 required
               />
+            </div>
+
+            <div>
+              <label className="block font-mono-data text-xs text-[#c3c6d7] mb-1.5 uppercase">
+                Evidence Photo <span className="normal-case text-[#8d90a0]">(optional, max 5 MB)</span>
+              </label>
+              <label className="flex items-center justify-center gap-2 min-h-20 rounded border border-dashed border-[#434655] bg-[#191b23] px-3 cursor-pointer hover:border-[#b4c5ff] transition-colors">
+                <span className="material-symbols-outlined text-[#b4c5ff] text-lg">add_photo_alternate</span>
+                <span className="text-xs text-[#c3c6d7] truncate">{photo ? photo.name : 'Choose an image'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => setPhoto(event.target.files?.[0] || null)}
+                  className="sr-only"
+                />
+              </label>
             </div>
 
             <div className="p-3 bg-[#191b23] rounded-lg border border-[#b4c5ff]/20 flex items-center gap-2 text-xs text-[#b4c5ff]">

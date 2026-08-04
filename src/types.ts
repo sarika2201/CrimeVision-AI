@@ -1,4 +1,12 @@
-export type ViewMode = 'home' | 'dashboard' | 'map' | 'reports' | 'alerts' | 'profile';
+export type ViewMode = 'home' | 'dashboard' | 'map' | 'reports' | 'alerts' | 'profile' | 'admin';
+
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  role: 'citizen' | 'admin';
+  jurisdiction?: string;
+}
 
 export interface IncidentAlert {
   id: string;
@@ -13,6 +21,7 @@ export interface IncidentAlert {
   lat?: number;
   lng?: number;
   sector?: string;
+  evidenceUrls?: string[];
 }
 
 export interface RouteOption {
@@ -26,6 +35,8 @@ export interface RouteOption {
   highlights: string[];
   warnings?: string[];
   pathCoords: { x: number; y: number }[];
+  /** Real-world Leaflet coordinates [[lat, lng], ...] */
+  latLngCoords?: [number, number][];
 }
 
 export interface ThreatPrediction {

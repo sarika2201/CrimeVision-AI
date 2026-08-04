@@ -31,8 +31,26 @@ export const initSocket = (httpServer) => {
 };
 
 export const getIO = () => {
-  if (!io) {
-    throw new Error('Socket.io instance has not been initialized!');
-  }
   return io;
 };
+
+/**
+ * Broadcasts a new incident event to sector room and global clients
+ */
+export const broadcastNewIncident = (incident) => {
+  if (!io) {
+    console.warn('⚠️ Cannot broadcast incident: Socket.io is not initialized.');
+    return;
+  }
+
+  const sector = incident.sector || 'Downtown Sector Alpha';
+  console.log(`📡 [Socket.io Broadcast] Emitting 'new_incident' to sector '${sector}' and global room.`);
+  
+  // Broadcast to sector-specific room
+  io.to(sector).emit('new_incident', incident);
+  
+  // Broadcast to global clients
+  io.emit('new_incident', incident);
+};
+
+export default { initSocket, getIO, broadcastNewIncident };

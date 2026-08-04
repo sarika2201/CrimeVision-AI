@@ -1,16 +1,56 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { IncidentAlert } from '../types';
+import { useIncidentSocket } from '../hooks/useIncidentSocket';
 
 interface AlertsViewProps {
   alerts: IncidentAlert[];
   onOpenReportModal: () => void;
+  onRefreshAlerts?: () => void;
 }
 
-export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModal }) => {
+export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModal, onRefreshAlerts }) => {
   const [filterSeverity, setFilterSeverity] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [fetchedIncidents, setFetchedIncidents] = useState<IncidentAlert[] | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const filteredAlerts = alerts.filter((alt) => {
+  // Socket.io real-time incident listener
+  const handleLiveIncident = useCallback((newIncident: IncidentAlert) => {
+    setFetchedIncidents((prev) => {
+      const currentList = prev !== null ? prev : alerts;
+      const exists = currentList.some((item) => item.id === newIncident.id);
+      if (exists) return currentList;
+      return [newIncident, ...currentList];
+    });
+    if (onRefreshAlerts) {
+      onRefreshAlerts();
+    }
+  }, [alerts, onRefreshAlerts]);
+
+  const { isConnected } = useIncidentSocket(undefined, handleLiveIncident);
+
+  const fetchIncidents = useCallback(async () => {
+    try {
+      const url = `/api/incidents${filterSeverity !== 'All' ? `?severity=${encodeURIComponent(filterSeverity)}` : ''}`;
+      const res = await fetch(url);
+      if (res.ok) {
+        const json = await res.json();
+        if (json.success && Array.isArray(json.data)) {
+          setFetchedIncidents(json.data);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to fetch filtered incidents from backend API:', err);
+    }
+  }, [filterSeverity]);
+
+  useEffect(() => {
+    fetchIncidents();
+  }, [fetchIncidents]);
+
+  const activeList = fetchedIncidents !== null ? fetchedIncidents : alerts;
+
+  const filteredAlerts = activeList.filter((alt) => {
     const matchesSeverity = filterSeverity === 'All' || alt.severity === filterSeverity;
     const matchesSearch =
       alt.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -19,14 +59,63 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
     return matchesSeverity && matchesSearch;
   });
 
+  const handleStatusChange = async (id: string, newStatus: IncidentAlert['status']) => {
+    setUpdatingId(id);
+    try {
+      const res = await fetch(`/api/incidents/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (res.ok) {
+        await fetchIncidents();
+        if (onRefreshAlerts) onRefreshAlerts();
+      }
+    } catch (err) {
+      console.error('Failed to update status:', err);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleDeleteIncident = async (id: string) => {
+    if (!window.confirm('Are you sure you want to delete this incident record?')) return;
+    setUpdatingId(id);
+    try {
+      const res = await fetch(`/api/incidents/${id}`, {
+        method: 'DELETE'
+      });
+      if (res.ok) {
+        await fetchIncidents();
+        if (onRefreshAlerts) onRefreshAlerts();
+      }
+    } catch (err) {
+      console.error('Failed to delete incident:', err);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-8 py-6 pt-20 pb-24 md:pb-12 space-y-6">
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 glass-card p-6 rounded-2xl">
         <div>
-          <h1 className="font-headline text-2xl font-bold text-white flex items-center gap-2">
-            <span className="material-symbols-outlined text-[#ffb4ab]">notifications_active</span>
-            Real-Time Incident Feeds & Alerts
-          </h1>
+          <div className="flex items-center gap-3">
+            <h1 className="font-headline text-2xl font-bold text-white flex items-center gap-2">
+              <span className="material-symbols-outlined text-[#ffb4ab]">notifications_active</span>
+              Real-Time Incident Feeds & Alerts
+            </h1>
+            <span
+              className={`font-mono-data text-[10px] uppercase px-2 py-0.5 rounded border flex items-center gap-1.5 ${
+                isConnected
+                  ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                  : 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-400 animate-ping' : 'bg-amber-400'}`}></span>
+              {isConnected ? 'SOCKET LIVE' : 'CONNECTING SOCKET'}
+            </span>
+          </div>
           <p className="font-body text-xs text-[#c3c6d7] mt-1">
             Synthesized live intelligence feed from emergency dispatch, community reports, and AI sensors.
           </p>
@@ -81,6 +170,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
           filteredAlerts.map((alt) => {
             const isCritical = alt.severity === 'Critical';
             const isHigh = alt.severity === 'High';
+            const isUpdating = updatingId === alt.id;
 
             return (
               <div
@@ -91,7 +181,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
                     : isHigh
                     ? 'border-amber-500/30'
                     : 'border-white/10'
-                }`}
+                } ${isUpdating ? 'opacity-50 pointer-events-none' : ''}`}
               >
                 <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2 mb-2">
                   <div className="flex items-center gap-2">
@@ -128,9 +218,26 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
                     <span>{alt.location} ({alt.sector || 'Sector Alpha'})</span>
                   </div>
 
-                  <span className="bg-[#191b23] px-2.5 py-1 rounded text-[10px] font-mono-data text-[#e1e2ed] border border-white/10">
-                    Status: {alt.status}
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={alt.status}
+                      onChange={(e) => handleStatusChange(alt.id, e.target.value as IncidentAlert['status'])}
+                      className="bg-[#191b23] px-2.5 py-1 rounded text-[10px] font-mono-data text-[#e1e2ed] border border-white/10 focus:outline-none focus:border-[#b4c5ff] cursor-pointer"
+                    >
+                      <option value="Dispatched">Status: Dispatched</option>
+                      <option value="Investigating">Status: Investigating</option>
+                      <option value="Monitoring">Status: Monitoring</option>
+                      <option value="Resolved">Status: Resolved</option>
+                    </select>
+
+                    <button
+                      onClick={() => handleDeleteIncident(alt.id)}
+                      className="text-[#8d90a0] hover:text-red-400 p-1 transition-colors rounded"
+                      title="Delete Incident"
+                    >
+                      <span className="material-symbols-outlined text-sm">delete</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );

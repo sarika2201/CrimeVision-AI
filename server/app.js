@@ -4,7 +4,9 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import { errorHandler } from './middleware/errorHandler.js';
-import { notFound } from './middleware/notFound.js';
+
+import incidentsRouter from './routes/incidents.js';
+import authRouter from './routes/auth.js';
 
 const app = express();
 
@@ -38,6 +40,10 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
+// Auth & Incidents API Routes
+app.use('/api/auth', authRouter);
+app.use('/api/incidents', incidentsRouter);
+
 // Base API Health Check Route
 app.get('/api/health', (req, res) => {
   res.status(200).json({
@@ -64,9 +70,6 @@ app.get('/api', (req, res) => {
     },
   });
 });
-
-// 404 Route Handler
-app.use('/api/*', notFound);
 
 // Central Error Handler
 app.use(errorHandler);

@@ -1,10 +1,14 @@
 import express from "express";
+import http from "http";
 import path from "path";
 import { fileURLToPath } from "url";
 import { GoogleGenAI, Type } from "@google/genai";
 import { createServer as createViteServer } from "vite";
+import rateLimit from "express-rate-limit";
 import app from "./server/app.js";
 import { connectDB } from "./server/database/db.js";
+import { initSocket } from "./server/sockets/socket.js";
+import { notFound } from "./server/middleware/notFound.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,8 +37,20 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", app: "CrimeVision AI", timestamp: new Date().toISOString() });
 });
 
+// Rate limiter for Gemini-backed AI endpoints (15 req / 15 min per IP)
+const geminiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 15,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    error: "Too many AI requests. Please wait a few minutes before trying again.",
+  },
+});
+
 // AI Crime Threat Prediction API
-app.post("/api/predict", async (req, res) => {
+app.post("/api/predict", geminiLimiter, async (req, res) => {
   try {
     const { district = "Downtown District", timeframe = "Next 24 Hours" } = req.body || {};
     const ai = getGenAI();
@@ -148,11 +164,63 @@ app.post("/api/predict", async (req, res) => {
   }
 });
 
+type LatLng = [number, number];
+
+const coordinatePattern = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/;
+
+async function resolveLocation(location: string): Promise<LatLng> {
+  const coordinateMatch = location.match(coordinatePattern);
+  if (coordinateMatch) {
+    const lat = Number(coordinateMatch[1]);
+    const lng = Number(coordinateMatch[2]);
+    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return [lat, lng];
+  }
+
+  const response = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=${encodeURIComponent(location)}`, {
+    headers: { 'User-Agent': 'CrimeVision-AI/1.0' },
+  });
+  const results = await response.json();
+  if (!response.ok || !Array.isArray(results) || !results[0]) {
+    throw new Error(`Could not find "${location}".`);
+  }
+
+  return [Number(results[0].lat), Number(results[0].lon)];
+}
+
+async function getRoadRoutes(origin: LatLng, destination: LatLng) {
+  const [originLat, originLng] = origin;
+  const [destinationLat, destinationLng] = destination;
+  const response = await fetch(
+    `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destinationLng},${destinationLat}?overview=full&geometries=geojson&alternatives=true`
+  );
+  const data = await response.json();
+  if (!response.ok || data.code !== 'Ok' || !Array.isArray(data.routes) || data.routes.length === 0) {
+    throw new Error('No drivable route was found for these locations.');
+  }
+
+  return data.routes.map((route: any) => ({
+    latLngCoords: route.geometry.coordinates.map(([lng, lat]: [number, number]) => [lat, lng] as LatLng),
+    durationMinutes: Math.max(1, Math.round(route.duration / 60)),
+    distanceMiles: Number((route.distance / 1609.344).toFixed(1)),
+  }));
+}
+
 // AI Safe Route Optimization API
-app.post("/api/saferoute", async (req, res) => {
+app.post("/api/saferoute", geminiLimiter, async (req, res) => {
   try {
     const { origin = "Current Location", destination = "Downtown Hub" } = req.body || {};
+    const [originCoords, destinationCoords] = await Promise.all([
+      resolveLocation(origin),
+      resolveLocation(destination),
+    ]);
+    const roadRoutes = await getRoadRoutes(originCoords, destinationCoords);
+    const primaryRoadRoute = roadRoutes[0];
+    const alternateRoadRoute = roadRoutes[1] ?? primaryRoadRoute;
     const ai = getGenAI();
+
+    const toPathCoords = (coords: LatLng[]) => coords.map(([lat, lng]) => ({ x: lng, y: lat }));
+    const routeACoords = toPathCoords(primaryRoadRoute.latLngCoords);
+    const routeBCoords = toPathCoords(alternateRoadRoute.latLngCoords);
 
     if (!ai) {
       return res.json({
@@ -162,24 +230,26 @@ app.post("/api/saferoute", async (req, res) => {
             id: "route-a",
             name: "Route A",
             tag: "RECOMMENDED",
-            durationMinutes: 18,
-            distanceMiles: 1.2,
+            durationMinutes: primaryRoadRoute.durationMinutes,
+            distanceMiles: primaryRoadRoute.distanceMiles,
             safetyScore: 98,
             riskLevel: "Minimal",
             highlights: ["Well Lit", "High Patrol Area", "CCTV Monitored"],
-            pathCoords: [{ x: 20, y: 80 }, { x: 30, y: 70 }, { x: 60, y: 65 }, { x: 75, y: 45 }, { x: 80, y: 10 }]
+            pathCoords: routeACoords,
+            latLngCoords: primaryRoadRoute.latLngCoords
           },
           {
             id: "route-b",
             name: "Route B",
             tag: "FASTEST",
-            durationMinutes: 12,
-            distanceMiles: 0.9,
+            durationMinutes: alternateRoadRoute.durationMinutes,
+            distanceMiles: alternateRoadRoute.distanceMiles,
             safetyScore: 65,
             riskLevel: "Moderate",
             highlights: ["Dimly Lit Areas"],
             warnings: ["Recent activity reported on 5th Ave"],
-            pathCoords: [{ x: 20, y: 80 }, { x: 40, y: 60 }, { x: 50, y: 40 }, { x: 70, y: 30 }, { x: 80, y: 10 }]
+            pathCoords: routeBCoords,
+            latLngCoords: alternateRoadRoute.latLngCoords
           }
         ]
       });
@@ -220,11 +290,13 @@ app.post("/api/saferoute", async (req, res) => {
     });
 
     const data = JSON.parse(response.text || "{}");
-    // Add default coords if missing
+    // Add lat/lng coords (AI doesn't generate these)
     if (data.routes) {
-      data.routes[0].pathCoords = [{ x: 20, y: 80 }, { x: 30, y: 70 }, { x: 60, y: 65 }, { x: 75, y: 45 }, { x: 80, y: 10 }];
+      data.routes[0].pathCoords = routeACoords;
+      data.routes[0].latLngCoords = primaryRoadRoute.latLngCoords;
       if (data.routes[1]) {
-        data.routes[1].pathCoords = [{ x: 20, y: 80 }, { x: 40, y: 60 }, { x: 50, y: 40 }, { x: 70, y: 30 }, { x: 80, y: 10 }];
+        data.routes[1].pathCoords = routeBCoords;
+        data.routes[1].latLngCoords = alternateRoadRoute.latLngCoords;
       }
     }
     res.json(data);
@@ -234,8 +306,9 @@ app.post("/api/saferoute", async (req, res) => {
   }
 });
 
+
 // AI Report Incident Analysis API
-app.post("/api/analyze-report", async (req, res) => {
+app.post("/api/analyze-report", geminiLimiter, async (req, res) => {
   try {
     const { category, location, description } = req.body || {};
     const ai = getGenAI();
@@ -278,7 +351,7 @@ app.post("/api/analyze-report", async (req, res) => {
 });
 
 // AI Safety Assistant / Chat Advisor
-app.post("/api/chat-advisor", async (req, res) => {
+app.post("/api/chat-advisor", geminiLimiter, async (req, res) => {
   try {
     const { message } = req.body || {};
     const ai = getGenAI();
@@ -304,9 +377,14 @@ app.post("/api/chat-advisor", async (req, res) => {
   }
 });
 
+app.use('/api/*', notFound);
+
 async function startServer() {
   // Connect to MongoDB
   await connectDB();
+
+  const httpServer = http.createServer(app);
+  initSocket(httpServer);
 
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
@@ -322,7 +400,7 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`CrimeVision AI Server running on http://0.0.0.0:${PORT}`);
   });
 }

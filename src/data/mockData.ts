@@ -27,7 +27,9 @@ export const INITIAL_ALERTS: IncidentAlert[] = [
     timestamp: '5 mins ago',
     description: 'Suspicious activity reported 0.4 miles away at 5th & Elm. Local units dispatched. Stay vigilant.',
     status: 'Dispatched',
-    sector: 'Downtown Sector Alpha'
+    sector: 'Downtown Sector Alpha',
+    lat: 41.8855,
+    lng: -87.6270
   },
   {
     id: 'alt-2',
@@ -39,7 +41,9 @@ export const INITIAL_ALERTS: IncidentAlert[] = [
     timestamp: '18 mins ago',
     description: 'Attempted robbery reported outside transit hub. Tactical unit B-18 en route. Avoid unlit alleys.',
     status: 'Investigating',
-    sector: 'Central Transit Hub'
+    sector: 'Central Transit Hub',
+    lat: 41.8790,
+    lng: -87.6190
   },
   {
     id: 'alt-3',
@@ -51,7 +55,9 @@ export const INITIAL_ALERTS: IncidentAlert[] = [
     timestamp: '42 mins ago',
     description: 'CCTV AI detected unauthorized taggers near Sector Gamma sub-station. Officers on scene.',
     status: 'Resolved',
-    sector: 'Sector Gamma'
+    sector: 'Sector Gamma',
+    lat: 41.8762,
+    lng: -87.6310
   },
   {
     id: 'alt-4',
@@ -63,9 +69,12 @@ export const INITIAL_ALERTS: IncidentAlert[] = [
     timestamp: '1 hour ago',
     description: 'Minor fender bender causing lane slowdown. Patrol unit directing traffic.',
     status: 'Monitoring',
-    sector: 'Lakeside South'
+    sector: 'Lakeside South',
+    lat: 41.8835,
+    lng: -87.6165
   }
 ];
+
 
 export const INITIAL_THREAT_PREDICTION: ThreatPrediction = {
   district: 'Downtown District',

@@ -1,18 +1,30 @@
-import React, { useState } from 'react';
+import React, { useState, useCallback } from 'react';
 import { ViewMode, IncidentAlert, ThreatPrediction, SafetyIndex } from '../types';
 import { ASSET_IMAGES, INITIAL_SAFETY_INDEX, INITIAL_THREAT_PREDICTION, INITIAL_ALERTS } from '../data/mockData';
+import { useIncidentSocket } from '../hooks/useIncidentSocket';
+import { User } from '../types';
 
 interface DashboardViewProps {
   onSelectView: (view: ViewMode) => void;
   onOpenReportModal: () => void;
   alerts: IncidentAlert[];
+  user: User | null;
 }
 
-export const DashboardView: React.FC<DashboardViewProps> = ({ onSelectView, onOpenReportModal, alerts }) => {
+export const DashboardView: React.FC<DashboardViewProps> = ({ onSelectView, onOpenReportModal, alerts, user }) => {
   const [safetyIndex] = useState<SafetyIndex>(INITIAL_SAFETY_INDEX);
   const [prediction, setPrediction] = useState<ThreatPrediction>(INITIAL_THREAT_PREDICTION);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [selectedDistrict, setSelectedDistrict] = useState<string>('Downtown District');
+  const [liveIncidents, setLiveIncidents] = useState<IncidentAlert[]>([]);
+  const [updatingIncidentId, setUpdatingIncidentId] = useState<string | null>(null);
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, IncidentAlert['status']>>({});
+
+  const handleLiveIncident = useCallback((newIncident: IncidentAlert) => {
+    setLiveIncidents((prev) => [newIncident, ...prev]);
+  }, []);
+
+  const { isConnected } = useIncidentSocket(selectedDistrict, handleLiveIncident);
 
   const handleRefreshPrediction = async () => {
     setIsRefreshing(true);
@@ -33,7 +45,32 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onSelectView, onOp
     }
   };
 
-  const topAlert = alerts.length > 0 ? alerts[0] : INITIAL_ALERTS[0];
+  const combinedAlerts = [...liveIncidents, ...alerts].map((incident) => ({
+    ...incident,
+    status: statusOverrides[incident.id] || incident.status,
+  }));
+  const topAlert = combinedAlerts.length > 0 ? combinedAlerts[0] : INITIAL_ALERTS[0];
+  const isOfficer = user?.role === 'admin';
+
+  const updateIncidentStatus = async (id: string, status: IncidentAlert['status']) => {
+    setUpdatingIncidentId(id);
+    try {
+      const response = await fetch(`/api/incidents/${id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      });
+      if (!response.ok) throw new Error('Status update failed');
+      const result = await response.json();
+      const updated = result.data as IncidentAlert;
+      setStatusOverrides((items) => ({ ...items, [id]: updated.status }));
+      setLiveIncidents((items) => items.map((item) => item.id === id ? updated : item));
+    } catch (error) {
+      console.error('Failed to update incident status:', error);
+    } finally {
+      setUpdatingIncidentId(null);
+    }
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-6 pt-20 pb-24 md:pb-12">
@@ -44,8 +81,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onSelectView, onOp
             <h1 className="font-headline text-xl md:text-2xl font-bold text-[#e1e2ed]">
               Welcome Back, Citizen
             </h1>
-            <span className="font-mono-data text-[10px] text-[#b4c5ff] bg-[#b4c5ff]/10 px-2 py-0.5 rounded border border-[#b4c5ff]/20">
-              OFFICER-SYNCED
+            <span
+              className={`font-mono-data text-[10px] px-2 py-0.5 rounded border flex items-center gap-1.5 ${
+                isConnected
+                  ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40'
+                  : 'bg-blue-500/20 text-blue-300 border-blue-500/40'
+              }`}
+            >
+              <span className={`w-1.5 h-1.5 rounded-full ${isConnected ? 'bg-emerald-400 animate-ping' : 'bg-blue-400'}`}></span>
+              {isConnected ? 'SOCKET SYNCED' : 'OFFICER SYNCED'}
             </span>
           </div>
           <p className="font-body text-xs text-[#c3c6d7] mt-1">
@@ -88,6 +132,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onSelectView, onOp
             {topAlert.distance}
           </span>
         </div>
+      )}
+
+      {isOfficer && (
+        <section className="glass-card rounded-2xl border border-[#2563eb]/30 p-5">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div>
+              <p className="font-mono-data text-[10px] uppercase tracking-[0.18em] text-[#b4c5ff]">Officer operations</p>
+              <h2 className="font-headline text-lg font-bold text-[#e1e2ed]">Incident status command</h2>
+            </div>
+            <span className="font-mono-data text-[10px] rounded border border-[#2563eb]/50 bg-[#2563eb]/10 px-2 py-1 text-[#b4c5ff]">{user?.role?.toUpperCase()}</span>
+          </div>
+          <div className="space-y-2">
+            {combinedAlerts.slice(0, 5).map((incident) => (
+              <div key={incident.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-[#191b23] border border-white/10 p-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-[#e1e2ed] truncate">{incident.title}</p>
+                  <p className="text-xs text-[#8d90a0]">{incident.location} · {incident.severity}</p>
+                </div>
+                <select
+                  value={incident.status}
+                  disabled={updatingIncidentId === incident.id}
+                  onChange={(event) => updateIncidentStatus(incident.id, event.target.value as IncidentAlert['status'])}
+                  className="bg-[#11131b] border border-[#434655] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#2563eb] disabled:opacity-50"
+                  aria-label={`Update status for ${incident.title}`}
+                >
+                  {(['Dispatched', 'Investigating', 'Resolved', 'Monitoring'] as const).map((status) => <option key={status}>{status}</option>)}
+                </select>
+              </div>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Main Grid - Live Heatmap & Quick Actions */}
