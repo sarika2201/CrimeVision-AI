@@ -1,4 +1,4 @@
-export type ViewMode = 'home' | 'dashboard' | 'map' | 'alerts' | 'profile';
+export type ViewMode = 'home' | 'dashboard' | 'map' | 'reports' | 'alerts' | 'profile';
 
 export interface IncidentAlert {
   id: string;

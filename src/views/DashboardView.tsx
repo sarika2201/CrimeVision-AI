@@ -165,8 +165,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({ onSelectView, onOp
                 onClick={() => onSelectView('alerts')}
                 className="bg-[#282a32] py-2.5 rounded-xl text-center hover:bg-[#32343d] transition-colors border border-white/5"
               >
-                <span className="material-symbols-outlined text-[#bcc7de] block mb-1">group</span>
-                <span className="font-mono-data text-[10px] text-[#c3c6d7] uppercase">COMMUNITY</span>
+                <span className="material-symbols-outlined text-[#bcc7de] block mb-1">notifications</span>
+                <span className="font-mono-data text-[10px] text-[#c3c6d7] uppercase">ALERTS</span>
               </button>
             </div>
           </div>

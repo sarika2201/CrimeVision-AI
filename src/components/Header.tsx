@@ -62,6 +62,18 @@ export const Header: React.FC<HeaderProps> = ({ currentView, onSelectView, onOpe
         </button>
 
         <button
+          onClick={() => onSelectView('reports')}
+          className={`font-mono-data text-xs uppercase tracking-wider transition-colors relative py-1 ${
+            currentView === 'reports' ? 'text-[#b4c5ff] font-semibold' : 'text-[#c3c6d7] hover:text-[#b4c5ff]'
+          }`}
+        >
+          Reports
+          {currentView === 'reports' && (
+            <span className="absolute bottom-0 left-0 w-full h-0.5 bg-[#b4c5ff] rounded-full"></span>
+          )}
+        </button>
+
+        <button
           onClick={() => onSelectView('alerts')}
           className={`font-mono-data text-xs uppercase tracking-wider transition-colors relative py-1 flex items-center gap-1.5 ${
             currentView === 'alerts' ? 'text-[#b4c5ff] font-semibold' : 'text-[#c3c6d7] hover:text-[#b4c5ff]'

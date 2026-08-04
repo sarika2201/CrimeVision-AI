@@ -15,6 +15,7 @@ import { AIChatDrawer } from './components/AIChatDrawer';
 import { HomeView } from './views/HomeView';
 import { DashboardView } from './views/DashboardView';
 import { MapView } from './views/MapView';
+import { ReportsView } from './views/ReportsView';
 import { AlertsView } from './views/AlertsView';
 import { ProfileView } from './views/ProfileView';
 
@@ -43,26 +44,30 @@ export default function App() {
         {currentView === 'home' && (
           <HomeView
             onSelectView={setCurrentView}
-            onOpenReportModal={() => setIsReportOpen(true)}
+            onOpenReportModal={() => setCurrentView('reports')}
           />
         )}
 
         {currentView === 'dashboard' && (
           <DashboardView
             onSelectView={setCurrentView}
-            onOpenReportModal={() => setIsReportOpen(true)}
+            onOpenReportModal={() => setCurrentView('reports')}
             alerts={alerts}
           />
         )}
 
         {currentView === 'map' && (
-          <MapView onOpenReportModal={() => setIsReportOpen(true)} />
+          <MapView onOpenReportModal={() => setCurrentView('reports')} />
+        )}
+
+        {currentView === 'reports' && (
+          <ReportsView onAddReport={handleAddReport} />
         )}
 
         {currentView === 'alerts' && (
           <AlertsView
             alerts={alerts}
-            onOpenReportModal={() => setIsReportOpen(true)}
+            onOpenReportModal={() => setCurrentView('reports')}
           />
         )}
 
