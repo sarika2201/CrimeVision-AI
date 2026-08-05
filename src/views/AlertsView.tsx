@@ -2,6 +2,8 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { IncidentAlert } from '../types';
 import { useIncidentSocket } from '../hooks/useIncidentSocket';
 import { useAuth } from '../context/AuthContext';
+import { useLiveLocation } from '../hooks/useLiveLocation';
+import { formatDistanceMi, haversineDistanceMi } from '../utils/geo';
 
 interface AlertsViewProps {
   alerts: IncidentAlert[];
@@ -18,6 +20,7 @@ const STATUS_COLORS: Record<string, string> = {
 
 export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModal, onRefreshAlerts }) => {
   const { user } = useAuth();
+  const { coords: liveCoords, status: locationStatus } = useLiveLocation();
   const isAdmin = user?.role === 'admin';
   const [filterSeverity, setFilterSeverity] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -59,8 +62,22 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
   }, [fetchIncidents]);
 
   const activeList = fetchedIncidents !== null ? fetchedIncidents : alerts;
+  // A report without coordinates remains visible; reports with coordinates are
+  // only shown when they are in the user's nearby area (five miles).
+  const nearbyOrUnlocatedReports = activeList
+    .filter((alert) => {
+      if (locationStatus !== 'active' || alert.lat == null || alert.lng == null) return true;
+      return haversineDistanceMi(liveCoords, [alert.lat, alert.lng]) <= 5;
+    })
+    .map((alert) => ({
+      ...alert,
+      distance:
+        locationStatus === 'active' && alert.lat != null && alert.lng != null
+          ? formatDistanceMi(haversineDistanceMi(liveCoords, [alert.lat, alert.lng]))
+          : alert.distance,
+    }));
 
-  const filteredAlerts = activeList.filter((alt) => {
+  const filteredAlerts = nearbyOrUnlocatedReports.filter((alt) => {
     const matchesSeverity = filterSeverity === 'All' || alt.severity === filterSeverity;
     const matchesSearch =
       alt.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -127,7 +144,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
             </span>
           </div>
           <p className="font-body text-xs text-[#c3c6d7] mt-1">
-            Synthesized live intelligence feed from emergency dispatch, community reports, and AI sensors.
+            Nearby community alerts and citizen-submitted incident reports. No automated alerts are generated.
           </p>
         </div>
 
@@ -174,7 +191,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
       <div className="space-y-4">
         {filteredAlerts.length === 0 ? (
           <div className="p-8 text-center glass-card rounded-2xl text-[#8d90a0] font-mono-data text-xs">
-            No incidents match the selected filter criteria.
+            No nearby alerts or citizen reports match the selected filter.
           </div>
         ) : (
           filteredAlerts.map((alt) => {

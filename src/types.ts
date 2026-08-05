@@ -27,7 +27,7 @@ export interface IncidentAlert {
 export interface RouteOption {
   id: string;
   name: string;
-  tag: 'RECOMMENDED' | 'FASTEST' | 'PATROLLED' | 'CUSTOM';
+  tag: 'RECOMMENDED' | 'FASTEST' | 'ALTERNATE' | 'PATROLLED' | 'CUSTOM';
   durationMinutes: number;
   distanceMiles: number;
   safetyScore: number; // 0-100

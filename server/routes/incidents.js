@@ -20,73 +20,9 @@ const upload = multer({
   },
 });
 
-// Initial mock data for in-memory mode
-let mockIncidents = [
-  {
-    id: 'alt-1',
-    title: 'Recent Incident Nearby',
-    category: 'Suspicious Activity',
-    severity: 'High',
-    location: '5th & Elm St',
-    distance: '0.4 mi away',
-    timestamp: '5 mins ago',
-    description: 'Suspicious activity reported 0.4 miles away at 5th & Elm. Local units dispatched. Stay vigilant.',
-    status: 'Dispatched',
-    sector: 'Downtown Sector Alpha',
-    lat: 41.8855,
-    lng: -87.6270,
-    createdAt: new Date(Date.now() - 5 * 60 * 1000).toISOString(),
-    evidenceUrls: []
-  },
-  {
-    id: 'alt-2',
-    title: 'Robbery Cluster Vector',
-    category: 'Robbery',
-    severity: 'Critical',
-    location: 'Broadway & 12th Ave',
-    distance: '1.1 mi away',
-    timestamp: '18 mins ago',
-    description: 'Attempted robbery reported outside transit hub. Tactical unit B-18 en route. Avoid unlit alleys.',
-    status: 'Investigating',
-    sector: 'Central Transit Hub',
-    lat: 41.8790,
-    lng: -87.6190,
-    createdAt: new Date(Date.now() - 18 * 60 * 1000).toISOString(),
-    evidenceUrls: []
-  },
-  {
-    id: 'alt-3',
-    title: 'Vandalism Spree Intercepted',
-    category: 'Vandalism',
-    severity: 'Moderate',
-    location: 'Industrial Park Way',
-    distance: '2.3 mi away',
-    timestamp: '42 mins ago',
-    description: 'CCTV AI detected unauthorized taggers near Sector Gamma sub-station. Officers on scene.',
-    status: 'Resolved',
-    sector: 'Sector Gamma',
-    lat: 41.8762,
-    lng: -87.6310,
-    createdAt: new Date(Date.now() - 42 * 60 * 1000).toISOString(),
-    evidenceUrls: []
-  },
-  {
-    id: 'alt-4',
-    title: 'Traffic Collision & Glass Debris',
-    category: 'Traffic Hazard',
-    severity: 'Low',
-    location: 'McCormick Place North',
-    distance: '3.0 mi away',
-    timestamp: '1 hour ago',
-    description: 'Minor fender bender causing lane slowdown. Patrol unit directing traffic.',
-    status: 'Monitoring',
-    sector: 'Lakeside South',
-    lat: 41.8835,
-    lng: -87.6165,
-    createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
-    evidenceUrls: []
-  }
-];
+// In-memory mode starts empty. Alerts are created only when a citizen submits
+// a report through POST /api/incidents.
+let mockIncidents = [];
 
 
 const isDbConnected = () => mongoose.connection.readyState === 1 && Boolean(process.env.MONGO_URI);

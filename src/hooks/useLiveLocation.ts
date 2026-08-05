@@ -10,7 +10,7 @@ export interface LiveLocationResult {
 }
 
 const DEFAULT_COORDS: [number, number] = [41.8827, -87.6233];
-const DEFAULT_DISTRICT = 'Downtown District';
+const DEFAULT_DISTRICT = 'Current Location';
 
 /** Minimum movement before re-geocoding (~0.1 mi) */
 const MIN_GEOCODE_KM = 0.16;

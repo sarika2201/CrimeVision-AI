@@ -43,20 +43,43 @@ function DashboardMapController({ center }: { center: [number, number] }) {
   const map = useMap();
   const prevCenterRef = useRef<[number, number] | null>(null);
   const userInteractedRef = useRef(false);
+  const isUserDraggingRef = useRef(false);
 
   useEffect(() => {
-    const handleUserInteraction = (e: L.LeafletEvent) => {
-      if (e.type === 'movestart' && (e as any).originalEvent) {
+    const handleUserStart = () => {
+      userInteractedRef.current = true;
+    };
+    const handleDragStart = () => {
+      userInteractedRef.current = true;
+      isUserDraggingRef.current = true;
+    };
+    const handleDragEnd = () => {
+      isUserDraggingRef.current = false;
+    };
+
+    map.on('dragstart', handleDragStart);
+    map.on('dragend', handleDragEnd);
+    map.on('zoomstart', handleUserStart);
+    const handleMoveStart = (e: L.LeafletEvent) => {
+      if ((e as any).originalEvent) {
         userInteractedRef.current = true;
       }
     };
-    map.on('movestart', handleUserInteraction);
+    map.on('movestart', handleMoveStart);
+    map.on('moveend', handleDragEnd);
+
     return () => {
-      map.off('movestart', handleUserInteraction);
+      map.off('dragstart', handleDragStart);
+      map.off('dragend', handleDragEnd);
+      map.off('zoomstart', handleUserStart);
+      map.off('movestart', handleMoveStart);
+      map.off('moveend', handleDragEnd);
     };
   }, [map]);
 
   useEffect(() => {
+    if (isUserDraggingRef.current) return;
+
     const prev = prevCenterRef.current;
     if (!prev) {
       map.setView(center, map.getZoom());
@@ -64,8 +87,10 @@ function DashboardMapController({ center }: { center: [number, number] }) {
       return;
     }
 
+    if (userInteractedRef.current) return;
+
     const dist = haversineDistanceKm(prev, center);
-    if (dist > 0.5 || !userInteractedRef.current) {
+    if (dist > 0.5) {
       map.flyTo(center, map.getZoom(), { duration: 1.5 });
       prevCenterRef.current = center;
     }
@@ -102,13 +127,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // ── 2. District selection (live-follow vs. manual pin) ────────────────────
   const [isFollowingLive, setIsFollowingLive] = useState(true);
-  const [activeDistrict, setActiveDistrict] = useState('Downtown District');
+  const [activeDistrict, setActiveDistrict] = useState('Current Location');
 
   useEffect(() => {
-    if (isFollowingLive && liveDistrict) {
+    if (liveDistrict) {
       setActiveDistrict(liveDistrict);
     }
-  }, [isFollowingLive, liveDistrict]);
+  }, [liveDistrict]);
 
   const handleDistrictChange = (value: string) => {
     if (value === '__live__') {
@@ -134,10 +159,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         const res = await fetch('/api/predict', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ district: activeDistrict, timeframe: 'Next 24 Hours' }),
+          body: JSON.stringify({
+            district: activeDistrict,
+            lat: coords[0],
+            lng: coords[1],
+            timeframe: 'Next 24 Hours',
+          }),
         });
         const data = await res.json();
-        if (!cancelled && data?.overallThreatScore) {
+        if (!cancelled && data?.overallThreatScore != null) {
           setPrediction(data);
           setLastUpdated(
             new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
@@ -156,7 +186,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       cancelled = true;
       clearInterval(intervalId);
     };
-  }, [activeDistrict, refreshTrigger]);
+  }, [activeDistrict, coords[0], coords[1], refreshTrigger]);
 
   // ── 4. Incident polling (30 s) ─────────────────────────────────────────────
   const [allIncidents, setAllIncidents] = useState<IncidentAlert[]>(() => alerts);
@@ -273,16 +303,18 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const trendBarWidth = Math.min(Math.abs(incidentTrendPct), 100);
   const trendIsRising = incidentTrendPct > 0;
 
-  // Topmost nearby alert (prefer one with real coords inside 5 mi)
-  const topAlert =
-    combinedAlerts.find(
-      (a) =>
-        a.lat != null &&
-        a.lng != null &&
-        haversineDistanceMi(coords, [a.lat!, a.lng!]) <= 5
-    ) ??
-    combinedAlerts[0] ??
-    INITIAL_ALERTS[0];
+  // Topmost nearby alert (closest to live coords)
+  const topAlert = useMemo(() => {
+    const withCoords = combinedAlerts.filter((a) => a.lat != null && a.lng != null);
+    if (withCoords.length > 0) {
+      return [...withCoords].sort(
+        (a, b) =>
+          haversineDistanceMi(coords, [a.lat!, a.lng!]) -
+          haversineDistanceMi(coords, [b.lat!, b.lng!])
+      )[0];
+    }
+    return combinedAlerts[0] ?? INITIAL_ALERTS[0];
+  }, [combinedAlerts, coords]);
 
   const isOfficer = user?.role === 'admin';
 
@@ -412,17 +444,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <span className="material-symbols-outlined text-[#b4c5ff]">my_location</span>
               Live Spatial Heatmap
             </h2>
-            <select
-              value={isFollowingLive ? '__live__' : activeDistrict}
-              onChange={(e) => handleDistrictChange(e.target.value)}
-              className="bg-[#11131b] border border-[#434655] rounded text-xs text-[#c3c6d7] px-2 py-1 focus:outline-none max-w-[180px] truncate"
-            >
-              <option value="__live__">📍 {liveDistrict}</option>
-              <option value="Downtown District">Downtown District</option>
-              <option value="North Sector Alpha">North Sector Alpha</option>
-              <option value="Industrial Park">Industrial Park</option>
-              <option value="Lakeside Hub">Lakeside Hub</option>
-            </select>
+            <span className="bg-[#11131b] border border-[#434655] rounded text-xs text-[#c3c6d7] px-2.5 py-1 flex items-center gap-1.5 font-mono-data">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse inline-block" />
+              📍 {liveDistrict || 'Current Location'}
+            </span>
           </div>
 
           {/* Map canvas */}

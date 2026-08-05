@@ -5,7 +5,6 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import { ViewMode, IncidentAlert } from './types';
-import { INITIAL_ALERTS } from './data/mockData';
 import { Header } from './components/Header';
 import { BottomNavBar } from './components/BottomNavBar';
 import { EmergencyModal } from './components/EmergencyModal';
@@ -23,7 +22,9 @@ import { ProfileView } from './views/ProfileView';
 export default function App() {
   const { user, logout } = useAuth();
   const [currentView, setCurrentView] = useState<ViewMode>('home');
-  const [alerts, setAlerts] = useState<IncidentAlert[]>(INITIAL_ALERTS);
+  // Alerts are populated from submitted incident reports; never seed the feed
+  // with generated/demo alerts.
+  const [alerts, setAlerts] = useState<IncidentAlert[]>([]);
   const [isSOSOpen, setIsSOSOpen] = useState<boolean>(false);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
   const [isAIChatOpen, setIsAIChatOpen] = useState<boolean>(false);

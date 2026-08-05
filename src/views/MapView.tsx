@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, CircleMarker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { RouteOption, IncidentAlert } from '../types';
-import { INITIAL_ROUTES } from '../data/mockData';
 // Fix leaflet default icon path issue with bundlers
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -60,6 +59,47 @@ const userIcon = L.divIcon({
 
 // ─── MapController: re-centres map when center changes (preserves manual pan/zoom) ──
 
+/** Animates the Leaflet marker between GPS fixes instead of snapping. */
+function LiveUserMarker({ position }: { position: [number, number] }) {
+  const markerRef = useRef<L.Marker | null>(null);
+  const displayedRef = useRef<[number, number] | null>(null);
+  const animationRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const marker = markerRef.current;
+    if (!marker) return;
+
+    if (animationRef.current != null) cancelAnimationFrame(animationRef.current);
+    const from = displayedRef.current ?? position;
+    const startedAt = performance.now();
+
+    const animate = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / 650);
+      const eased = 1 - (1 - progress) ** 3;
+      const next: [number, number] = [
+        from[0] + (position[0] - from[0]) * eased,
+        from[1] + (position[1] - from[1]) * eased,
+      ];
+      marker.setLatLng(next);
+      displayedRef.current = next;
+      if (progress < 1) animationRef.current = requestAnimationFrame(animate);
+    };
+
+    animationRef.current = requestAnimationFrame(animate);
+    return () => {
+      if (animationRef.current != null) cancelAnimationFrame(animationRef.current);
+    };
+  }, [position]);
+
+  return (
+    <Marker ref={markerRef} position={position} icon={userIcon}>
+      <Popup className="cv-popup">
+        <div className="font-mono-data text-xs text-[#b4c5ff]">Your Location</div>
+      </Popup>
+    </Marker>
+  );
+}
+
 interface MapControllerProps {
   center: [number, number];
 }
@@ -67,20 +107,43 @@ function MapController({ center }: MapControllerProps) {
   const map = useMap();
   const prevCenterRef = useRef<[number, number] | null>(null);
   const userInteractedRef = useRef(false);
+  const isUserDraggingRef = useRef(false);
 
   useEffect(() => {
-    const handleUserInteraction = (e: L.LeafletEvent) => {
-      if (e.type === 'movestart' && (e as any).originalEvent) {
+    const handleUserStart = () => {
+      userInteractedRef.current = true;
+    };
+    const handleDragStart = () => {
+      userInteractedRef.current = true;
+      isUserDraggingRef.current = true;
+    };
+    const handleDragEnd = () => {
+      isUserDraggingRef.current = false;
+    };
+
+    map.on('dragstart', handleDragStart);
+    map.on('dragend', handleDragEnd);
+    map.on('zoomstart', handleUserStart);
+    const handleMoveStart = (e: L.LeafletEvent) => {
+      if ((e as any).originalEvent) {
         userInteractedRef.current = true;
       }
     };
-    map.on('movestart', handleUserInteraction);
+    map.on('movestart', handleMoveStart);
+    map.on('moveend', handleDragEnd);
+
     return () => {
-      map.off('movestart', handleUserInteraction);
+      map.off('dragstart', handleDragStart);
+      map.off('dragend', handleDragEnd);
+      map.off('zoomstart', handleUserStart);
+      map.off('movestart', handleMoveStart);
+      map.off('moveend', handleDragEnd);
     };
   }, [map]);
 
   useEffect(() => {
+    if (isUserDraggingRef.current) return;
+
     const prev = prevCenterRef.current;
     if (!prev) {
       map.setView(center, map.getZoom());
@@ -88,14 +151,38 @@ function MapController({ center }: MapControllerProps) {
       return;
     }
 
+    if (userInteractedRef.current) return;
+
     const dist = Math.hypot(center[0] - prev[0], center[1] - prev[1]);
-    if (dist > 0.005 || !userInteractedRef.current) {
+    if (dist > 0.005) {
       map.flyTo(center, map.getZoom(), { duration: 1.2 });
       prevCenterRef.current = center;
     }
   }, [center, map]);
 
-  return null;
+  const handleRecenter = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    userInteractedRef.current = false;
+    isUserDraggingRef.current = false;
+    prevCenterRef.current = center;
+    map.flyTo(center, map.getZoom(), { duration: 1.2 });
+  };
+
+  return (
+    <div className="leaflet-bottom leaflet-right" style={{ zIndex: 1000, pointerEvents: 'auto' }}>
+      <div className="leaflet-control m-3">
+        <button
+          type="button"
+          onClick={handleRecenter}
+          title="Recenter map on your location"
+          className="bg-white/90 hover:bg-white text-slate-800 p-2.5 rounded-xl border border-black/10 shadow-md backdrop-blur-md flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+        >
+          <span className="material-symbols-outlined text-lg text-[#2563eb]">my_location</span>
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function RouteBounds({ coordinates }: { coordinates: [number, number][] }) {
@@ -135,10 +222,12 @@ const toLatLng = (pt: { x: number; y: number }): [number, number] => [
   BASE_LAT + (1 - pt.y / 100) * LAT_SPAN,
   BASE_LNG + (pt.x / 100) * LNG_SPAN,
 ];
-const INITIAL_ROUTES_WITH_COORDS: RouteOption[] = INITIAL_ROUTES.map((r) => ({
-  ...r,
-  latLngCoords: r.pathCoords.map(toLatLng),
-}));
+const routeColor = (route: RouteOption, allRoutes: RouteOption[]) => {
+  const safetyRank = [...allRoutes]
+    .sort((a, b) => b.safetyScore - a.safetyScore || a.durationMinutes - b.durationMinutes)
+    .findIndex((candidate) => candidate.id === route.id);
+  return ['#2563eb', '#f59e0b', '#ef4444', '#8b5cf6', '#14b8a6'][safetyRank % 5];
+};
 
 interface MapViewProps {
   onOpenReportModal: () => void;
@@ -146,14 +235,15 @@ interface MapViewProps {
 
 export const MapView: React.FC<MapViewProps> = () => {
   const [origin, setOrigin] = useState<string>('Current Location');
-  const [destination, setDestination] = useState<string>('Downtown Hub');
+  const [destination, setDestination] = useState<string>('');
 
-  const [routes, setRoutes] = useState<RouteOption[]>(INITIAL_ROUTES_WITH_COORDS);
-  const [selectedRouteId, setSelectedRouteId] = useState<string>('route-a');
+  const [routes, setRoutes] = useState<RouteOption[]>([]);
+  const [selectedRouteId, setSelectedRouteId] = useState<string>('');
   const [hasSearched, setHasSearched] = useState<boolean>(false);
   const [isCalculating, setIsCalculating] = useState<boolean>(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
   const [analysisText, setAnalysisText] = useState<string>(
-    'Analyzing 1,204 data points including real-time incident reports, lighting conditions, and historical trends to determine the safest path.'
+    'Analyzing data points including real-time incident reports, lighting conditions, and historical trends to determine the safest path.'
   );
 
   // Live incidents from API
@@ -164,6 +254,10 @@ export const MapView: React.FC<MapViewProps> = () => {
   const [mapCenter, setMapCenter] = useState<[number, number] | null>(null);
   const [isLocating, setIsLocating] = useState<boolean>(true);
   const [locationNotice, setLocationNotice] = useState<string>('');
+  const [locationName, setLocationName] = useState<string>('Detecting location...');
+  const [locationAttempt, setLocationAttempt] = useState(0);
+  const lastPositionRef = useRef<[number, number] | null>(null);
+  const isLiveOriginRef = useRef(true);
 
   const requestLocation = useCallback(() => {
     if (!navigator.geolocation) {
@@ -176,26 +270,8 @@ export const MapView: React.FC<MapViewProps> = () => {
 
     setIsLocating(true);
     setLocationNotice('');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        const coords: [number, number] = [pos.coords.latitude, pos.coords.longitude];
-        setUserPos(coords);
-        setMapCenter(coords);
-        setOrigin(`${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`);
-        setIsLocating(false);
-      },
-      (error) => {
-        setMapCenter(DEFAULT_CENTER);
-        setOrigin(DEFAULT_ORIGIN);
-        setIsLocating(false);
-        setLocationNotice(
-          error.code === error.PERMISSION_DENIED
-            ? 'Location access was not granted. Enable it to center the map on you.'
-            : 'Location unavailable. Showing the default area.'
-        );
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
-    );
+    isLiveOriginRef.current = true;
+    setLocationAttempt((attempt) => attempt + 1);
   }, []);
 
   const handleEnableLocation = useCallback(async () => {
@@ -216,6 +292,16 @@ export const MapView: React.FC<MapViewProps> = () => {
       // The Permissions API is optional; ask for location directly when it is unavailable.
     }
 
+    if (!navigator.geolocation) {
+      setIsLocating(false);
+      setMapCenter(DEFAULT_CENTER);
+      setOrigin(DEFAULT_ORIGIN);
+      setLocationNotice('Location is not supported by this browser. Showing the default area.');
+      return;
+    }
+
+    setIsLocating(true);
+    setLocationNotice('');
     requestLocation();
   }, [requestLocation]);
 
@@ -241,12 +327,81 @@ export const MapView: React.FC<MapViewProps> = () => {
         // denied / unavailable — keep downtown default
   }, [requestLocation]);
 
+  useEffect(() => {
+    if (!navigator.geolocation) return;
+
+    const watchId = navigator.geolocation.watchPosition(
+      (pos) => {
+        const coords: [number, number] = [pos.coords.latitude, pos.coords.longitude];
+        const previous = lastPositionRef.current;
+        // Ignore GPS jitter below roughly five metres, but update every meaningful move.
+        const movedKm = previous
+          ? Math.hypot(coords[0] - previous[0], coords[1] - previous[1]) * 111
+          : Infinity;
+        if (movedKm < 0.005) return;
+
+        lastPositionRef.current = coords;
+        setUserPos(coords);
+        setMapCenter(coords);
+        setIsLocating(false);
+      },
+      (error) => {
+        setMapCenter(DEFAULT_CENTER);
+        setOrigin(DEFAULT_ORIGIN);
+        setIsLocating(false);
+        setLocationNotice(
+          error.code === error.PERMISSION_DENIED
+            ? 'Location access was not granted. Enable it to center the map on you.'
+            : 'Location unavailable. Showing the default area.'
+        );
+      },
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 0 }
+    );
+
+    return () => navigator.geolocation.clearWatch(watchId);
+  }, [locationAttempt]);
+
+  // Convert GPS coordinates into a name people can recognize and search with.
+  useEffect(() => {
+    if (!userPos) return;
+    const timeoutId = window.setTimeout(async () => {
+      try {
+        const response = await fetch(
+          'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + userPos[0] + '&lon=' + userPos[1]
+        );
+        if (!response.ok) return;
+        const data = await response.json();
+        const address = (data.address ?? {}) as Record<string, string>;
+        const place = [
+          address.road,
+          address.suburb ?? address.neighbourhood ?? address.city_district ?? address.city ?? address.town,
+        ].filter(Boolean).join(', ') || data.display_name;
+        if (!place) return;
+        setLocationName(place);
+        if (isLiveOriginRef.current) setOrigin(place);
+      } catch {
+        setLocationName('Current Location');
+      }
+    }, 900);
+    return () => window.clearTimeout(timeoutId);
+  }, [userPos]);
+
+  const isOriginUnresolved = isLocating && origin.trim() === 'Current Location';
+
   // ── Safe-route search ─────────────────────────────────────────────────────
   const handleSearchRoutes = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
-    if (!destination.trim()) return;
+    if (isOriginUnresolved) {
+      setSearchError('Please wait for location detection or enter an origin address manually.');
+      return;
+    }
+    if (!destination.trim()) {
+      setSearchError('Please enter a destination.');
+      return;
+    }
 
     setIsCalculating(true);
+    setSearchError(null);
     try {
       const res = await fetch('/api/saferoute', {
         method: 'POST',
@@ -257,7 +412,7 @@ export const MapView: React.FC<MapViewProps> = () => {
       if (!res.ok) {
         throw new Error(data.error || 'Unable to find a route for these locations.');
       }
-      if (data && data.routes) {
+      if (data && data.routes && data.routes.length > 0) {
         // Ensure latLngCoords present (fallback compute if server omits)
         const enriched: RouteOption[] = data.routes.map((r: RouteOption) => ({
           ...r,
@@ -267,10 +422,15 @@ export const MapView: React.FC<MapViewProps> = () => {
         setHasSearched(true);
         if (data.analysisSummary) setAnalysisText(data.analysisSummary);
         setSelectedRouteId(enriched[0]?.id || 'route-a');
+        setSearchError(null);
+      } else {
+        throw new Error('No routes returned.');
       }
     } catch (err) {
       console.error('Safe route search failed:', err);
-      setAnalysisText(err instanceof Error ? err.message : 'Unable to find a route for these locations.');
+      const errorMessage = err instanceof Error ? err.message : 'Unable to find a route for these locations.';
+      setSearchError(errorMessage);
+      setAnalysisText(`Route search failed: ${errorMessage}`);
     } finally {
       setIsCalculating(false);
     }
@@ -315,13 +475,7 @@ export const MapView: React.FC<MapViewProps> = () => {
           />
 
           {/* User position */}
-          {userPos && (
-            <Marker position={userPos} icon={userIcon}>
-              <Popup className="cv-popup">
-                <div className="font-mono-data text-xs text-[#b4c5ff]">📍 Your Location</div>
-              </Popup>
-            </Marker>
-          )}
+          {userPos && <LiveUserMarker position={userPos} />}
 
           {/* Incident markers */}
           {incidentsWithCoords.map((incident) => (
@@ -356,8 +510,7 @@ export const MapView: React.FC<MapViewProps> = () => {
           {routes.map((route) => {
             if (!route.latLngCoords || route.latLngCoords.length < 2) return null;
             const isSelected = route.id === selectedRouteId;
-            const isSafe = route.riskLevel === 'Minimal';
-            const color = isSafe ? '#2563eb' : '#fb923c';
+            const color = routeColor(route, routes);
             return (
               <Polyline
                 key={route.id}
@@ -366,7 +519,7 @@ export const MapView: React.FC<MapViewProps> = () => {
                   color,
                   weight: isSelected ? 5 : 2.5,
                   opacity: isSelected ? 1 : 0.45,
-                  dashArray: isSafe ? undefined : '8, 6',
+                  dashArray: route.riskLevel === 'Minimal' ? undefined : '8, 6',
                   lineCap: 'round',
                   lineJoin: 'round',
                 }}
@@ -435,7 +588,7 @@ export const MapView: React.FC<MapViewProps> = () => {
             </span>
           ) : userPos ? (
             <span className="font-mono-data text-xs text-[#e1e2ed] tracking-wide">
-              {userPos[0].toFixed(5)}°N, {userPos[1].toFixed(5)}°E
+              {locationName}
             </span>
           ) : (
             <span className="font-mono-data text-xs text-[#8d90a0] italic">
@@ -483,8 +636,12 @@ export const MapView: React.FC<MapViewProps> = () => {
                     <input
                       type="text"
                       value={origin}
-                      onChange={(e) => setOrigin(e.target.value)}
-                      className="bg-transparent border-none p-0 text-white font-body text-sm w-full focus:outline-none"
+                      onChange={(e) => {
+                        isLiveOriginRef.current = false;
+                        setOrigin(e.target.value);
+                      }}
+                      placeholder={isLocating ? 'Detecting your location…' : 'Your current location or any address'}
+                      className="bg-transparent border-none p-0 text-white placeholder-[#8d90a0] font-body text-sm w-full focus:outline-none"
                     />
                   </div>
                 </div>
@@ -497,7 +654,7 @@ export const MapView: React.FC<MapViewProps> = () => {
                       type="text"
                       value={destination}
                       onChange={(e) => setDestination(e.target.value)}
-                      placeholder="Enter destination..."
+                      placeholder="Enter any place, landmark, or full address..."
                       className="bg-transparent border-none p-0 text-white font-body text-sm w-full focus:outline-none"
                     />
                   </div>
@@ -506,8 +663,8 @@ export const MapView: React.FC<MapViewProps> = () => {
 
               <button
                 type="submit"
-                disabled={isCalculating}
-                className="w-full mt-4 bg-[#2563eb] text-white font-headline font-semibold py-2.5 rounded-xl hover:bg-blue-600 transition-colors flex justify-center items-center gap-2 text-sm disabled:opacity-60"
+                disabled={isCalculating || isOriginUnresolved}
+                className="w-full mt-4 bg-[#2563eb] text-white font-headline font-semibold py-2.5 rounded-xl hover:bg-blue-600 transition-colors flex justify-center items-center gap-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {isCalculating ? (
                   <>
@@ -521,6 +678,20 @@ export const MapView: React.FC<MapViewProps> = () => {
                   </>
                 )}
               </button>
+
+              {isOriginUnresolved && (
+                <p className="mt-2.5 text-[11px] font-mono-data text-[#8d90a0] flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-xs animate-spin text-[#2563eb]">sync</span>
+                  Waiting for GPS location... Or enter an origin address manually above.
+                </p>
+              )}
+
+              {searchError && (
+                <div className="mt-3 p-3 bg-red-500/15 border border-red-500/30 rounded-xl text-red-300 font-body text-xs flex items-center gap-2">
+                  <span className="material-symbols-outlined text-base text-red-400 shrink-0">error</span>
+                  <span>{searchError}</span>
+                </div>
+              )}
             </form>
 
             {/* AI analysis widget */}
@@ -636,13 +807,7 @@ export const MapView: React.FC<MapViewProps> = () => {
                 url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
               />
 
-              {userPos && (
-                <Marker position={userPos} icon={userIcon}>
-                  <Popup>
-                    <div className="font-mono-data text-xs text-[#b4c5ff]">📍 Your Location</div>
-                  </Popup>
-                </Marker>
-              )}
+              {userPos && <LiveUserMarker position={userPos} />}
 
               {incidentsWithCoords.map((incident) => (
                 <Marker
@@ -668,8 +833,7 @@ export const MapView: React.FC<MapViewProps> = () => {
               {routes.map((route) => {
                 if (!route.latLngCoords || route.latLngCoords.length < 2) return null;
                 const isSelected = route.id === selectedRouteId;
-                const isSafe = route.riskLevel === 'Minimal';
-                const color = isSafe ? '#2563eb' : '#fb923c';
+                const color = routeColor(route, routes);
                 return (
                   <Polyline
                     key={route.id}
@@ -678,14 +842,14 @@ export const MapView: React.FC<MapViewProps> = () => {
                       color,
                       weight: isSelected ? 6 : 3,
                       opacity: isSelected ? 0.95 : 0.4,
-                      dashArray: isSafe ? undefined : '10, 7',
+                      dashArray: route.riskLevel === 'Minimal' ? undefined : '10, 7',
                       lineCap: 'round',
                       lineJoin: 'round',
                     }}
                   >
                     <Popup>
                       <div style={{ fontFamily: 'Inter, sans-serif', minWidth: 160 }}>
-                        <div style={{ fontWeight: 700, color: isSafe ? '#2563eb' : '#fb923c', marginBottom: 4 }}>
+                        <div style={{ fontWeight: 700, color, marginBottom: 4 }}>
                           {route.name} — {route.tag}
                         </div>
                         <div style={{ fontSize: 11, color: '#94a3b8' }}>
