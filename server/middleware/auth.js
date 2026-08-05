@@ -37,17 +37,22 @@ export const requireAuth = async (req, res, next) => {
       }
 
       // Development-only identities for the no-Mongo demo accounts issued by auth.js.
-      const mockIdentity = decoded.id === 'mock-admin-1'
-        ? { name: 'Admin Alex Morgan', email: 'admin@crimevision.ai', jurisdiction: 'Central Metropolitan Sector' }
-        : decoded.id === 'mock-citizen-1'
-          ? { name: 'Citizen Jane Doe', email: 'citizen@crimevision.ai' }
-          : { name: 'Demo Citizen', email: '' };
+      const mockIdentities = {
+        'mock-admin-1': { name: 'Admin Alex Morgan', email: 'admin@crimevision.ai', jurisdiction: 'Central Metropolitan Sector' },
+        'mock-authority-1': { name: 'Authority Response Coordinator', email: 'authority@crimevision.ai', authority: 'All Authorities', jurisdiction: 'Central Metropolitan Sector' },
+        'mock-community-1': { name: 'Community Response Team', email: 'community@crimevision.ai', authority: 'Community Safety Team', jurisdiction: 'Central Metropolitan Sector' },
+        'mock-traffic-1': { name: 'Traffic Response Team', email: 'traffic@crimevision.ai', authority: 'Traffic Department', jurisdiction: 'Central Metropolitan Sector' },
+        'mock-fire-1': { name: 'Fire Response Team', email: 'fire@crimevision.ai', authority: 'Fire Department', jurisdiction: 'Central Metropolitan Sector' },
+        'mock-citizen-1': { name: 'Citizen Jane Doe', email: 'citizen@crimevision.ai' },
+      };
+      const mockIdentity = mockIdentities[decoded.id] || { name: 'Demo Citizen', email: '' };
       req.user = {
         id: decoded.id,
         email: mockIdentity.email,
         role: decoded.role || 'citizen',
         name: mockIdentity.name,
         jurisdiction: mockIdentity.jurisdiction,
+        authority: mockIdentity.authority,
       };
       return next();
     } catch (err) {

@@ -36,7 +36,14 @@ export const AuthGate: React.FC<React.PropsWithChildren> = ({ children }) => {
       <input required type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" className="w-full bg-[#191b23] border border-[#434655] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#b4c5ff]" />
       {error && <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">{error}</p>}
       <button disabled={submitting} className="w-full py-3 rounded-xl bg-[#2563eb] text-white font-headline font-bold disabled:opacity-50">{submitting ? 'Please wait…' : mode === 'login' ? 'Log In' : 'Create Account'}</button>
-      <p className="text-[11px] text-[#8d90a0] text-center">Demo accounts: citizen@crimevision.ai or admin@crimevision.ai — password123</p>
+      <div className="rounded-xl border border-white/10 bg-[#191b23] p-3 text-[11px] text-[#c3c6d7]">
+        <p className="mb-2 font-mono-data text-[10px] uppercase tracking-wider text-[#b4c5ff]">Default demo accounts</p>
+        <div className="space-y-1">
+          <p><span className="text-white">Citizen:</span> citizen@crimevision.ai / password123</p>
+          <p><span className="text-white">Authority Responder:</span> authority@crimevision.ai / password123</p>
+          <p><span className="text-white">Admin:</span> admin@crimevision.ai / password123</p>
+        </div>
+      </div>
     </form>
   </div>;
 };

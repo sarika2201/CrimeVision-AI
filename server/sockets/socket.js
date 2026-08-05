@@ -53,4 +53,9 @@ export const broadcastNewIncident = (incident) => {
   io.emit('new_incident', incident);
 };
 
-export default { initSocket, getIO, broadcastNewIncident };
+export const broadcastIncidentUpdate = (incident) => {
+  if (!io) return;
+  io.emit('incident_updated', incident);
+};
+
+export default { initSocket, getIO, broadcastNewIncident, broadcastIncidentUpdate };

@@ -21,10 +21,15 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['citizen', 'admin'],
+      enum: ['citizen', 'authority', 'admin'],
       default: 'citizen',
     },
     jurisdiction: {
+      type: String,
+      required: false,
+      trim: true,
+    },
+    authority: {
       type: String,
       required: false,
       trim: true,

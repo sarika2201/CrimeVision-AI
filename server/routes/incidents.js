@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import multer from 'multer';
 import Incident from '../models/Incident.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { broadcastNewIncident } from '../sockets/socket.js';
+import { broadcastNewIncident, broadcastIncidentUpdate } from '../sockets/socket.js';
 import { uploadToCloudinary } from '../lib/cloudinary.js';
 
 const router = express.Router();
@@ -90,7 +90,7 @@ router.get('/', requireAuth, async (req, res, next) => {
  * POST /api/incidents
  * Creates a new incident report
  */
-router.post('/', requireAuth, upload.array('photos', 4), async (req, res, next) => {
+router.post('/', requireAuth, requireRole('citizen'), upload.array('photos', 4), async (req, res, next) => {
   try {
     const {
       title,
@@ -191,11 +191,48 @@ router.post('/', requireAuth, upload.array('photos', 4), async (req, res, next) 
  * PATCH /api/incidents/:id/status
  * Updates status of an incident
  */
-router.patch('/:id/status', requireAuth, (_req, res) => {
-  return res.status(403).json({
-    success: false,
-    message: 'Alert status update access has been disabled.'
-  });
+router.patch('/:id/status', requireAuth, requireRole('authority', 'admin'), async (req, res, next) => {
+  try {
+    const allowedStatuses = ['Dispatched', 'Investigating', 'Resolved', 'Monitoring'];
+    const allowedSeverities = ['Critical', 'High', 'Moderate', 'Low'];
+    const { status, severity } = req.body;
+    if (status !== undefined && !allowedStatuses.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Choose a valid incident status.' });
+    }
+    if (severity !== undefined && !allowedSeverities.includes(severity)) {
+      return res.status(400).json({ success: false, message: 'Choose a valid report priority.' });
+    }
+    if (status === undefined && severity === undefined) {
+      return res.status(400).json({ success: false, message: 'Provide a status or priority to update.' });
+    }
+
+    if (isDbConnected()) {
+      const incident = mongoose.Types.ObjectId.isValid(req.params.id)
+        ? await Incident.findById(req.params.id)
+        : null;
+      if (!incident) return res.status(404).json({ success: false, message: 'Incident not found.' });
+      if (req.user.role === 'authority' && req.user.authority !== 'All Authorities' && incident.authority !== req.user.authority) {
+        return res.status(403).json({ success: false, message: 'This report is assigned to another authority.' });
+      }
+      if (status !== undefined) incident.status = status;
+      if (severity !== undefined) incident.severity = severity;
+      await incident.save();
+      broadcastIncidentUpdate(incident);
+      return res.json({ success: true, data: incident });
+    }
+
+    const incident = mockIncidents.find((item) => item.id === req.params.id);
+    if (!incident) return res.status(404).json({ success: false, message: 'Incident not found.' });
+    if (req.user.role === 'authority' && req.user.authority !== 'All Authorities' && incident.authority !== req.user.authority) {
+      return res.status(403).json({ success: false, message: 'This report is assigned to another authority.' });
+    }
+    if (status !== undefined) incident.status = status;
+    if (severity !== undefined) incident.severity = severity;
+    broadcastIncidentUpdate(incident);
+    return res.json({ success: true, data: incident });
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.use((error, _req, res, next) => {

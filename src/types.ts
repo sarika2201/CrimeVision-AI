@@ -1,11 +1,12 @@
-export type ViewMode = 'home' | 'dashboard' | 'map' | 'reports' | 'alerts' | 'profile' | 'admin';
+export type ViewMode = 'home' | 'dashboard' | 'map' | 'reports' | 'alerts' | 'profile' | 'admin' | 'authority';
 
 export interface User {
   id: string;
   name: string;
   email: string;
-  role: 'citizen' | 'admin';
+  role: 'citizen' | 'authority' | 'admin';
   jurisdiction?: string;
+  authority?: string;
 }
 
 export interface IncidentAlert {

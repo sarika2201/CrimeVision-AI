@@ -131,13 +131,15 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
           </p>
         </div>
 
-        <button
-          onClick={onOpenReportModal}
-          className="bg-[#2563eb] text-white font-headline font-semibold px-5 py-2.5 rounded-xl hover:bg-blue-600 transition-colors flex items-center gap-2 text-sm shadow-md"
-        >
-          <span className="material-symbols-outlined text-sm">add_alert</span>
-          File Incident Report
-        </button>
+        {user?.role === 'citizen' && (
+          <button
+            onClick={onOpenReportModal}
+            className="bg-[#2563eb] text-white font-headline font-semibold px-5 py-2.5 rounded-xl hover:bg-blue-600 transition-colors flex items-center gap-2 text-sm shadow-md"
+          >
+            <span className="material-symbols-outlined text-sm">add_alert</span>
+            File Incident Report
+          </button>
+        )}
       </div>
 
       {/* Filters Bar */}

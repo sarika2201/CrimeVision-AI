@@ -17,6 +17,8 @@ import { MapView } from './views/MapView';
 import { ReportsView } from './views/ReportsView';
 import { AlertsView } from './views/AlertsView';
 import { ProfileView } from './views/ProfileView';
+import { AuthorityDeskView } from './views/AuthorityDeskView';
+import { useIncidentSocket } from './hooks/useIncidentSocket';
 
 export default function App() {
   const { user, logout } = useAuth();
@@ -27,6 +29,9 @@ export default function App() {
   const [isSOSOpen, setIsSOSOpen] = useState<boolean>(false);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
   const [newCitizenAlert, setNewCitizenAlert] = useState<IncidentAlert | null>(null);
+  const openReportForm = useCallback(() => {
+    if (user?.role === 'citizen') setCurrentView('reports');
+  }, [user]);
 
   const fetchAlerts = useCallback(async () => {
     try {
@@ -47,7 +52,6 @@ export default function App() {
   }, [fetchAlerts]);
 
   const handleAddReport = (newAlert: IncidentAlert) => {
-    setNewCitizenAlert(newAlert);
     setAlerts((prev) => {
       const exists = prev.some((a) => a.id === newAlert.id);
       if (exists) return prev;
@@ -56,8 +60,23 @@ export default function App() {
     fetchAlerts();
   };
 
+  const handleLiveIncident = useCallback((newAlert: IncidentAlert) => {
+    setAlerts((prev) => prev.some((alert) => alert.id === newAlert.id) ? prev : [newAlert, ...prev]);
+    if (user?.role === 'authority' && (user.authority === 'All Authorities' || newAlert.authority === user.authority)) setNewCitizenAlert(newAlert);
+    fetchAlerts();
+  }, [fetchAlerts, user]);
+
+  const handleLiveUpdate = useCallback((updatedAlert: IncidentAlert) => {
+    setAlerts((prev) => prev.map((alert) => alert.id === updatedAlert.id ? updatedAlert : alert));
+    fetchAlerts();
+  }, [fetchAlerts, user]);
+
+  useIncidentSocket(undefined, handleLiveIncident, handleLiveUpdate);
+
   useEffect(() => {
     if (currentView === 'admin' && user?.role !== 'admin') setCurrentView('home');
+    if (currentView === 'authority' && user?.role !== 'authority') setCurrentView('home');
+    if (currentView === 'reports' && user?.role !== 'citizen') setCurrentView('home');
   }, [currentView, user]);
 
   useEffect(() => {
@@ -82,31 +101,31 @@ export default function App() {
         {currentView === 'home' && (
           <HomeView
             onSelectView={setCurrentView}
-            onOpenReportModal={() => setCurrentView('reports')}
+            onOpenReportModal={openReportForm}
           />
         )}
 
         {(currentView === 'dashboard' || (currentView === 'admin' && user?.role === 'admin')) && (
           <DashboardView
             onSelectView={setCurrentView}
-            onOpenReportModal={() => setCurrentView('reports')}
+            onOpenReportModal={openReportForm}
             alerts={alerts}
             user={user}
           />
         )}
 
         {currentView === 'map' && (
-          <MapView onOpenReportModal={() => setCurrentView('reports')} />
+          <MapView onOpenReportModal={openReportForm} />
         )}
 
-        {currentView === 'reports' && (
+        {currentView === 'reports' && user?.role === 'citizen' && (
           <ReportsView onAddReport={handleAddReport} />
         )}
 
         {currentView === 'alerts' && (
           <AlertsView
             alerts={alerts}
-            onOpenReportModal={() => setCurrentView('reports')}
+            onOpenReportModal={openReportForm}
             onRefreshAlerts={fetchAlerts}
           />
         )}
@@ -116,6 +135,10 @@ export default function App() {
             user={user}
             onLogout={logout}
           />
+        )}
+
+        {currentView === 'authority' && user?.role === 'authority' && (
+          <AuthorityDeskView alerts={alerts} authority={user.authority} onStatusChanged={fetchAlerts} />
         )}
       </main>
 
@@ -138,7 +161,7 @@ export default function App() {
         <button
           type="button"
           onClick={() => {
-            setCurrentView('alerts');
+            setCurrentView('authority');
             setNewCitizenAlert(null);
           }}
           className="fixed right-4 top-20 z-50 max-w-sm rounded-xl border border-red-400/40 bg-[#1d1f27]/95 p-4 text-left shadow-xl backdrop-blur-md"
@@ -147,9 +170,9 @@ export default function App() {
           <span className="flex items-start gap-3">
             <span className="material-symbols-outlined text-red-400">notification_important</span>
             <span>
-              <span className="block font-mono-data text-[10px] uppercase tracking-wider text-red-300">New citizen alert</span>
+              <span className="block font-mono-data text-[10px] uppercase tracking-wider text-red-300">New assigned citizen report</span>
               <span className="mt-1 block text-sm font-semibold text-white">{newCitizenAlert.title}</span>
-              <span className="mt-1 block text-xs text-[#c3c6d7]">{newCitizenAlert.location} - Tap to view alerts</span>
+              <span className="mt-1 block text-xs text-[#c3c6d7]">{newCitizenAlert.location} - Tap to open response desk</span>
             </span>
           </span>
         </button>

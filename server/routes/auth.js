@@ -12,6 +12,10 @@ const isDbConnected = () => mongoose.connection.readyState === 1 && Boolean(proc
 // Development-only fallback accounts keep the app demoable without MongoDB.
 const mockUsers = [
   { id: 'mock-citizen-1', name: 'Citizen Jane Doe', email: 'citizen@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'citizen' },
+  { id: 'mock-authority-1', name: 'Authority Response Coordinator', email: 'authority@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'authority', authority: 'All Authorities', jurisdiction: 'Central Metropolitan Sector' },
+  { id: 'mock-community-1', name: 'Community Response Team', email: 'community@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'authority', authority: 'Community Safety Team', jurisdiction: 'Central Metropolitan Sector' },
+  { id: 'mock-traffic-1', name: 'Traffic Response Team', email: 'traffic@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'authority', authority: 'Traffic Department', jurisdiction: 'Central Metropolitan Sector' },
+  { id: 'mock-fire-1', name: 'Fire Response Team', email: 'fire@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'authority', authority: 'Fire Department', jurisdiction: 'Central Metropolitan Sector' },
   { id: 'mock-admin-1', name: 'Admin Alex Morgan', email: 'admin@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'admin', jurisdiction: 'Central Metropolitan Sector' },
 ];
 
@@ -21,6 +25,7 @@ const sanitizeUser = (user) => ({
   email: user.email,
   role: user.role,
   jurisdiction: user.jurisdiction,
+  authority: user.authority,
 });
 
 const setSession = (user, statusCode, res) => {

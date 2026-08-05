@@ -4,7 +4,8 @@ import { IncidentAlert } from '../types';
 
 export const useIncidentSocket = (
   sectorId?: string,
-  onNewIncident?: (incident: IncidentAlert) => void
+  onNewIncident?: (incident: IncidentAlert) => void,
+  onIncidentUpdated?: (incident: IncidentAlert) => void,
 ) => {
   const socketRef = useRef<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
@@ -36,10 +37,14 @@ export const useIncidentSocket = (
       }
     });
 
+    socket.on('incident_updated', (incident: IncidentAlert) => {
+      onIncidentUpdated?.(incident);
+    });
+
     return () => {
       socket.disconnect();
     };
-  }, [sectorId, onNewIncident]);
+  }, [sectorId, onNewIncident, onIncidentUpdated]);
 
   return { isConnected, socket: socketRef.current };
 };
