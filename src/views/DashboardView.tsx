@@ -255,46 +255,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }, []);
   const { isConnected } = useIncidentSocket(activeDistrict, handleLiveIncident);
 
-  // ── 6. Officer status-update handler (unchanged) ──────────────────────────
-  const [updatingIncidentId, setUpdatingIncidentId] = useState<string | null>(null);
-  const [statusOverrides, setStatusOverrides] = useState<Record<string, IncidentAlert['status']>>({});
-
-  const updateIncidentStatus = async (id: string, status: IncidentAlert['status']) => {
-    setUpdatingIncidentId(id);
-    try {
-      const response = await fetch(`/api/incidents/${id}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status }),
-      });
-      if (!response.ok) throw new Error('Status update failed');
-      const result = await response.json();
-      const updated = result.data as IncidentAlert;
-      setStatusOverrides((items) => ({ ...items, [id]: updated.status }));
-      setLiveIncidents((items) =>
-        items.map((item) => (item.id === id ? updated : item))
-      );
-    } catch (error) {
-      console.error('Failed to update incident status:', error);
-    } finally {
-      setUpdatingIncidentId(null);
-    }
-  };
-
   // ── 7. Derived / computed data ─────────────────────────────────────────────
 
-  /** Deduped list of all incidents with status overrides applied */
+  /** Deduped list of all incidents */
   const combinedAlerts = useMemo(() => {
     const seen = new Set<string>();
     const result: IncidentAlert[] = [];
     [...liveIncidents, ...allIncidents].forEach((a) => {
       if (!seen.has(a.id)) {
         seen.add(a.id);
-        result.push({ ...a, status: statusOverrides[a.id] ?? a.status });
+        result.push(a);
       }
     });
     return result;
-  }, [liveIncidents, allIncidents, statusOverrides]);
+  }, [liveIncidents, allIncidents]);
 
   /** Incidents within 3 mi of current coords */
   const nearbyIncidents = useMemo(
@@ -431,47 +405,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
-      {/* ── Officer Incident Command ── */}
-      {isOfficer && (
-        <section className="glass-card rounded-2xl border border-[#2563eb]/30 p-5">
-          <div className="flex items-center justify-between gap-3 mb-4">
-            <div>
-              <p className="font-mono-data text-[10px] uppercase tracking-[0.18em] text-[#b4c5ff]">Officer operations</p>
-              <h2 className="font-headline text-lg font-bold text-[#e1e2ed]">Incident status command</h2>
-            </div>
-            <span className="font-mono-data text-[10px] rounded border border-[#2563eb]/50 bg-[#2563eb]/10 px-2 py-1 text-[#b4c5ff]">
-              {user?.role?.toUpperCase()}
-            </span>
-          </div>
-          <div className="space-y-2">
-            {combinedAlerts.slice(0, 5).map((incident) => (
-              <div
-                key={incident.id}
-                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-[#191b23] border border-white/10 p-3"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#e1e2ed] truncate">{incident.title}</p>
-                  <p className="text-xs text-[#8d90a0]">
-                    {incident.location} · {incident.severity} ·{' '}
-                    <span className="text-[#b4c5ff]">{getDisplayDistance(incident, coords)}</span>
-                  </p>
-                </div>
-                <select
-                  value={incident.status}
-                  disabled={updatingIncidentId === incident.id}
-                  onChange={(e) => updateIncidentStatus(incident.id, e.target.value as IncidentAlert['status'])}
-                  className="bg-[#11131b] border border-[#434655] rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-[#2563eb] disabled:opacity-50"
-                  aria-label={`Update status for ${incident.title}`}
-                >
-                  {(['Dispatched', 'Investigating', 'Resolved', 'Monitoring'] as const).map((s) => (
-                    <option key={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+
 
       {/* ── Main Grid: Heatmap + Sidebar ── */}
       <div className="grid grid-cols-1 md:grid-cols-12 gap-6">

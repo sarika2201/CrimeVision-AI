@@ -86,24 +86,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
     return matchesSeverity && matchesSearch;
   });
 
-  const handleStatusChange = async (id: string, newStatus: IncidentAlert['status']) => {
-    setUpdatingId(id);
-    try {
-      const res = await fetch(`/api/incidents/${id}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: newStatus })
-      });
-      if (res.ok) {
-        await fetchIncidents();
-        if (onRefreshAlerts) onRefreshAlerts();
-      }
-    } catch (err) {
-      console.error('Failed to update status:', err);
-    } finally {
-      setUpdatingId(null);
-    }
-  };
+
 
   const handleDeleteIncident = async (id: string) => {
     if (!window.confirm('Are you sure you want to delete this incident record?')) return;
@@ -246,35 +229,21 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {isAdmin ? (
-                      <>
-                        <select
-                          value={alt.status}
-                          onChange={(e) => handleStatusChange(alt.id, e.target.value as IncidentAlert['status'])}
-                          className="bg-[#191b23] px-2.5 py-1 rounded text-[10px] font-mono-data text-[#e1e2ed] border border-white/10 focus:outline-none focus:border-[#b4c5ff] cursor-pointer"
-                        >
-                          <option value="Dispatched">Status: Dispatched</option>
-                          <option value="Investigating">Status: Investigating</option>
-                          <option value="Monitoring">Status: Monitoring</option>
-                          <option value="Resolved">Status: Resolved</option>
-                        </select>
-
-                        <button
-                          onClick={() => handleDeleteIncident(alt.id)}
-                          className="text-[#8d90a0] hover:text-red-400 p-1 transition-colors rounded"
-                          title="Delete Incident"
-                        >
-                          <span className="material-symbols-outlined text-sm">delete</span>
-                        </button>
-                      </>
-                    ) : (
-                      <span
-                        className={`px-2.5 py-1 rounded border text-[10px] font-mono-data uppercase tracking-wide ${
-                          STATUS_COLORS[alt.status] ?? 'bg-white/10 text-[#c3c6d7] border-white/20'
-                        }`}
+                    <span
+                      className={`px-2.5 py-1 rounded border text-[10px] font-mono-data uppercase tracking-wide ${
+                        STATUS_COLORS[alt.status] ?? 'bg-white/10 text-[#c3c6d7] border-white/20'
+                      }`}
+                    >
+                      {alt.status}
+                    </span>
+                    {isAdmin && (
+                      <button
+                        onClick={() => handleDeleteIncident(alt.id)}
+                        className="text-[#8d90a0] hover:text-red-400 p-1 transition-colors rounded"
+                        title="Delete Incident"
                       >
-                        {alt.status}
-                      </span>
+                        <span className="material-symbols-outlined text-sm">delete</span>
+                      </button>
                     )}
                   </div>
                 </div>

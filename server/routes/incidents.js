@@ -188,41 +188,11 @@ router.post('/', requireAuth, upload.array('photos', 4), async (req, res, next) 
  * PATCH /api/incidents/:id/status
  * Updates status of an incident
  */
-router.patch('/:id/status', requireAuth, requireRole('admin'), async (req, res, next) => {
-  try {
-    const { id } = req.params;
-    const { status } = req.body;
-
-    const validStatuses = ['Dispatched', 'Investigating', 'Resolved', 'Monitoring'];
-    if (!status || !validStatuses.includes(status)) {
-      return res.status(400).json({
-        success: false,
-        message: `Invalid status. Must be one of: ${validStatuses.join(', ')}`
-      });
-    }
-
-    if (isDbConnected()) {
-      let updated = null;
-      if (mongoose.Types.ObjectId.isValid(id)) {
-        updated = await Incident.findByIdAndUpdate(id, { status }, { new: true });
-      }
-      if (!updated) {
-        return res.status(404).json({ success: false, message: 'Incident not found' });
-      }
-      return res.json({ success: true, data: updated });
-    }
-
-    // In-memory fallback
-    const index = mockIncidents.findIndex(item => item.id === id);
-    if (index === -1) {
-      return res.status(404).json({ success: false, message: 'Incident not found' });
-    }
-
-    mockIncidents[index].status = status;
-    return res.json({ success: true, data: mockIncidents[index] });
-  } catch (error) {
-    next(error);
-  }
+router.patch('/:id/status', requireAuth, (_req, res) => {
+  return res.status(403).json({
+    success: false,
+    message: 'Alert status update access has been disabled.'
+  });
 });
 
 router.use((error, _req, res, next) => {
