@@ -102,6 +102,7 @@ router.post('/', requireAuth, upload.array('photos', 4), async (req, res, next) 
       description,
       status = 'Dispatched',
       sector = 'Downtown Sector Alpha',
+      authority = 'Community Safety Team',
       evidenceUrls = [],
       lat,
       lng
@@ -136,6 +137,7 @@ router.post('/', requireAuth, upload.array('photos', 4), async (req, res, next) 
         description,
         status,
         sector,
+        authority,
         userId: mongoose.Types.ObjectId.isValid(req.user.id) ? req.user.id : undefined,
         evidenceUrls: allEvidenceUrls,
         lat,
@@ -163,6 +165,7 @@ router.post('/', requireAuth, upload.array('photos', 4), async (req, res, next) 
       description,
       status,
       sector,
+      authority,
       userId: req.user.id,
       evidenceUrls: allEvidenceUrls,
       lat,

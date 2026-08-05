@@ -51,6 +51,10 @@ const incidentSchema = new mongoose.Schema(
       type: String,
       default: 'Downtown Sector Alpha',
     },
+    authority: {
+      type: String,
+      default: 'Community Safety Team',
+    },
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',

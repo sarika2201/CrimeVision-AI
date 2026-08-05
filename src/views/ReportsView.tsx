@@ -15,10 +15,21 @@ const CAUSES = [
   'Other'
 ];
 
+const AUTHORITIES_BY_CAUSE: Record<string, string[]> = {
+  'Traffic Hazard': ['Traffic Police', 'Municipal Corporation', 'Emergency Services'],
+  'Suspicious Activity': ['Police Department', 'Community Safety Team'],
+  Theft: ['Police Department'],
+  Robbery: ['Police Department', 'Emergency Services'],
+  Assault: ['Police Department', 'Emergency Services'],
+  Vandalism: ['Police Department', 'Municipal Corporation'],
+  Other: ['Community Safety Team', 'Police Department', 'Municipal Corporation'],
+};
+
 export const ReportsView: React.FC<ReportsViewProps> = ({ onAddReport }) => {
   const [cause, setCause] = useState(CAUSES[0]);
   const [description, setDescription] = useState('');
   const [address, setAddress] = useState('');
+  const [authority, setAuthority] = useState(AUTHORITIES_BY_CAUSE[CAUSES[0]][0]);
   const [image, setImage] = useState<File | null>(null);
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [uploadMessage, setUploadMessage] = useState<string | null>(null);
@@ -64,14 +75,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onAddReport }) => {
 
   const submitReport = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!description.trim() || !address.trim()) return;
+    if (!description.trim() || !address.trim() || !authority) return;
 
     setIsSubmitting(true);
     try {
       const response = await fetch('/api/analyze-report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: cause, location: address, description })
+        body: JSON.stringify({ category: cause, location: address, description, authority })
       });
       const analysis = await response.json();
       const reference = analysis.incidentId || `RPT-${Date.now().toString().slice(-6)}`;
@@ -90,6 +101,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onAddReport }) => {
         incidentData.append('distance', 'Just submitted');
         incidentData.append('timestamp', 'Just now');
         incidentData.append('description', description);
+        incidentData.append('authority', authority);
         incidentData.append('status', 'Dispatched');
         incidentData.append('sector', 'Community report');
         if (image) incidentData.append('photos', image);
@@ -118,7 +130,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onAddReport }) => {
           timestamp: 'Just now',
           description,
           status: 'Dispatched',
-          sector: 'Community report'
+          sector: 'Community report',
+          authority
         };
       }
 
@@ -127,6 +140,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onAddReport }) => {
       setConfirmation(`Report ${reference} received. ${image || imageUrl ? 'Your image has been attached for review.' : 'You can add an image to a future report.'}`);
       setDescription('');
       setAddress('');
+      setAuthority(AUTHORITIES_BY_CAUSE[CAUSES[0]][0]);
       setImage(null);
       setImageUrl(null);
       setUploadMessage(null);
@@ -148,7 +162,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onAddReport }) => {
       <form onSubmit={submitReport} className="glass-card rounded-2xl p-5 md:p-7 space-y-5 border border-white/10">
         <div>
           <label htmlFor="report-cause" className="block font-mono-data text-xs uppercase text-[#c3c6d7] mb-2">Cause</label>
-          <select id="report-cause" value={cause} onChange={(event) => setCause(event.target.value)} className="w-full bg-[#191b23] border border-[#434655] rounded-lg px-3 py-3 text-sm text-white focus:outline-none focus:border-[#b4c5ff]">
+          <select id="report-cause" value={cause} onChange={(event) => {
+            const nextCause = event.target.value;
+            setCause(nextCause);
+            setAuthority(AUTHORITIES_BY_CAUSE[nextCause][0]);
+          }} className="w-full bg-[#191b23] border border-[#434655] rounded-lg px-3 py-3 text-sm text-white focus:outline-none focus:border-[#b4c5ff]">
             {CAUSES.map((item) => <option key={item}>{item}</option>)}
           </select>
         </div>
@@ -164,6 +182,14 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onAddReport }) => {
             <span className="material-symbols-outlined text-[#8d90a0] mr-2">location_on</span>
             <input id="report-address" value={address} onChange={(event) => setAddress(event.target.value)} required placeholder="Street address, landmark, or intersection" className="w-full bg-transparent py-3 text-sm text-white focus:outline-none" />
           </div>
+        </div>
+
+        <div>
+          <label htmlFor="report-authority" className="block font-mono-data text-xs uppercase text-[#c3c6d7] mb-2">Send report to</label>
+          <select id="report-authority" value={authority} onChange={(event) => setAuthority(event.target.value)} required className="w-full bg-[#191b23] border border-[#434655] rounded-lg px-3 py-3 text-sm text-white focus:outline-none focus:border-[#b4c5ff]">
+            {AUTHORITIES_BY_CAUSE[cause].map((item) => <option key={item}>{item}</option>)}
+          </select>
+          <p className="mt-2 text-xs text-[#8d90a0]">Your report will be routed to the selected authority for review.</p>
         </div>
 
         <div>

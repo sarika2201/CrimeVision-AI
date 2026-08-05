@@ -21,6 +21,7 @@ export interface IncidentAlert {
   lat?: number;
   lng?: number;
   sector?: string;
+  authority?: string;
   evidenceUrls?: string[];
 }
 
