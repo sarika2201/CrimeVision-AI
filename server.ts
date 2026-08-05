@@ -504,7 +504,10 @@ app.use('/api/*', notFound);
 
 async function startServer() {
   // Connect to MongoDB
-  await connectDB();
+  const persistentStorage = await connectDB();
+  console.log(persistentStorage
+    ? 'Storage mode: MongoDB persistent mode.'
+    : 'Storage mode: in-memory fallback mode (alerts will be lost on restart).');
 
   const httpServer = http.createServer(app);
   initSocket(httpServer);

@@ -27,7 +27,7 @@ export const requireAuth = async (req, res, next) => {
       const decoded = jwt.verify(token, config.jwtSecret);
 
       // 4. Attach user to req
-      const isDbConnected = mongoose.connection.readyState === 1 && Boolean(process.env.MONGO_URI);
+      const isDbConnected = mongoose.connection.readyState === 1;
       if (isDbConnected) {
         const user = await User.findById(decoded.id).select('-passwordHash');
         if (user) {

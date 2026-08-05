@@ -7,7 +7,7 @@ import User from '../models/User.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
-const isDbConnected = () => mongoose.connection.readyState === 1 && Boolean(process.env.MONGO_URI);
+const isDbConnected = () => mongoose.connection.readyState === 1;
 
 // Development-only fallback accounts keep the app demoable without MongoDB.
 const mockUsers = [

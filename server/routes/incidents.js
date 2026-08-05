@@ -25,7 +25,7 @@ const upload = multer({
 let mockIncidents = [];
 
 
-const isDbConnected = () => mongoose.connection.readyState === 1 && Boolean(process.env.MONGO_URI);
+const isDbConnected = () => mongoose.connection.readyState === 1;
 
 /**
  * GET /api/incidents
@@ -55,7 +55,7 @@ router.get('/', requireAuth, async (req, res, next) => {
       // Incidents are community-safety reports, so every authenticated user can see the same
       // approved feed. The `all` flag is retained for the admin console's explicit audit intent.
       const incidents = await Incident.find(query).sort({ createdAt: -1 });
-      return res.json({ success: true, count: incidents.length, data: incidents });
+      return res.json({ success: true, persistent: true, count: incidents.length, data: incidents });
     }
 
     // Fallback: In-memory filtering
@@ -80,7 +80,7 @@ router.get('/', requireAuth, async (req, res, next) => {
       results = results.filter(item => new Date(item.createdAt || 0).getTime() <= endMs);
     }
 
-    return res.json({ success: true, count: results.length, data: results });
+    return res.json({ success: true, persistent: false, count: results.length, data: results });
   } catch (error) {
     next(error);
   }

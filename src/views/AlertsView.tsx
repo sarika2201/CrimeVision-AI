@@ -25,6 +25,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
   const [filterSeverity, setFilterSeverity] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [fetchedIncidents, setFetchedIncidents] = useState<IncidentAlert[] | null>(null);
+  const [isPersistent, setIsPersistent] = useState<boolean | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   // Socket.io real-time incident listener
@@ -50,6 +51,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
         const json = await res.json();
         if (json.success && Array.isArray(json.data)) {
           setFetchedIncidents(json.data);
+          setIsPersistent(json.persistent !== false);
         }
       }
     } catch (err) {
@@ -141,6 +143,13 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
           </button>
         )}
       </div>
+
+      {isPersistent === false && (
+        <div role="status" className="flex items-center gap-2 rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-sm text-amber-100">
+          <span className="material-symbols-outlined text-amber-300">warning</span>
+          Running in temporary storage mode — alerts will not be saved after a server restart. Start MongoDB or set a valid MONGO_URI in .env.
+        </div>
+      )}
 
       {/* Filters Bar */}
       <div className="flex flex-col sm:flex-row justify-between gap-4">

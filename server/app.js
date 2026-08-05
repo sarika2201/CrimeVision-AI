@@ -3,6 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
+import mongoose from 'mongoose';
 import { errorHandler } from './middleware/errorHandler.js';
 
 import incidentsRouter from './routes/incidents.js';
@@ -54,6 +55,7 @@ app.get('/api/health', (req, res) => {
       system: 'CrimeVision AI - Smart Crime Prediction & Analysis System',
       version: '1.0.0',
       environment: process.env.NODE_ENV || 'development',
+      persistent: mongoose.connection.readyState === 1,
       timestamp: new Date().toISOString(),
     },
   });
