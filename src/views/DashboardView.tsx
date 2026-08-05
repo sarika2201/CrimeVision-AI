@@ -1,5 +1,6 @@
 import 'leaflet/dist/leaflet.css';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { ViewMode, IncidentAlert, ThreatPrediction, User } from '../types';
@@ -96,7 +97,45 @@ function DashboardMapController({ center }: { center: [number, number] }) {
     }
   }, [center, map]);
 
+  // Expose recenter handler for the portal button
+  (map as any).__dbRecenterFn = () => {
+    userInteractedRef.current = false;
+    isUserDraggingRef.current = false;
+    prevCenterRef.current = center;
+    map.flyTo(center, map.getZoom(), { duration: 1.5 });
+  };
+
   return null;
+}
+
+/** Recenter button rendered via portal into Leaflet's control corner */
+function DashboardRecenterControl() {
+  const map = useMap();
+  const [container, setContainer] = useState<Element | null>(null);
+
+  useEffect(() => {
+    const el = map.getContainer().querySelector('.leaflet-bottom.leaflet-right');
+    setContainer(el);
+  }, [map]);
+
+  if (!container) return null;
+
+  return createPortal(
+    <div className="leaflet-control m-3">
+      <button
+        type="button"
+        title="Recenter map on your location"
+        onClick={(e) => {
+          e.stopPropagation();
+          (map as any).__dbRecenterFn?.();
+        }}
+        className="bg-white/90 hover:bg-white text-slate-800 p-2.5 rounded-xl border border-black/10 shadow-md backdrop-blur-md flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+      >
+        <span className="material-symbols-outlined text-lg text-[#2563eb]">my_location</span>
+      </button>
+    </div>,
+    container
+  );
 }
 
 // ─── Helper: live distance string falling back to static field ────────────────

@@ -285,26 +285,64 @@ function areRoutesDistinct(r1: LatLng[], r2: LatLng[]): boolean {
 async function getRoadRoutes(origin: LatLng, destination: LatLng) {
   const [originLat, originLng] = origin;
   const [destinationLat, destinationLng] = destination;
-  const response = await fetch(
-    `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destinationLng},${destinationLat}?overview=full&geometries=geojson&alternatives=true`
+
+  // ── Primary OSRM call: request up to 5 alternatives ─────────────────────
+  const primaryResponse = await fetch(
+    `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destinationLng},${destinationLat}?overview=full&geometries=geojson&alternatives=5`
   );
-  const data = await response.json();
-  if (!response.ok || data.code !== 'Ok' || !Array.isArray(data.routes) || data.routes.length === 0) {
+  const primaryData = await primaryResponse.json();
+  if (!primaryResponse.ok || primaryData.code !== 'Ok' || !Array.isArray(primaryData.routes) || primaryData.routes.length === 0) {
     throw new Error('No drivable route was found for these locations.');
   }
 
-  const parsedRoutes = data.routes.map((route: any) => ({
+  const parseRoute = (route: any) => ({
     latLngCoords: route.geometry.coordinates.map(([lng, lat]: [number, number]) => [lat, lng] as LatLng),
     durationMinutes: Math.max(1, Math.round(route.duration / 60)),
     distanceMiles: Number((route.distance / 1609.344).toFixed(1)),
-  })).filter((route: { latLngCoords: LatLng[] }, index: number, all: Array<{ latLngCoords: LatLng[] }>) =>
-    all.slice(0, index).every((existing) => areRoutesDistinct(existing.latLngCoords, route.latLngCoords))
-  );
+  });
 
-  // OSRM's alternatives=true returns every alternative supported by its routing
-  // dataset. Never synthesize geometry: one real path means one returned route.
-  return parsedRoutes;
+  const allRoutes = primaryData.routes.map(parseRoute);
+
+  // ── Waypoint-nudge supplemental routes ───────────────────────────────────
+  // Try 3 perpendicular nudge offsets along the OD midpoint axis to coax OSRM
+  // onto different road corridors.
+  const midLat = (originLat + destinationLat) / 2;
+  const midLng = (originLng + destinationLng) / 2;
+  const dLat = destinationLat - originLat;
+  const dLng = destinationLng - originLng;
+  const perpLength = Math.hypot(dLat, dLng) || 1;
+  const perpLat = -dLng / perpLength;
+  const perpLng = dLat / perpLength;
+
+  const nudgeOffsets = [0.008, -0.008, 0.016, -0.016, 0.006];
+  const waypointFetches = nudgeOffsets.map(async (offset) => {
+    try {
+      const wpLat = midLat + perpLat * offset;
+      const wpLng = midLng + perpLng * offset;
+      const r = await fetch(
+        `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${wpLng},${wpLat};${destinationLng},${destinationLat}?overview=full&geometries=geojson`
+      );
+      const d = await r.json();
+      if (r.ok && d.code === 'Ok' && Array.isArray(d.routes) && d.routes.length > 0) {
+        return parseRoute(d.routes[0]);
+      }
+    } catch { /* ignore individual failures */ }
+    return null;
+  });
+
+  const waypointRoutes = (await Promise.all(waypointFetches)).filter(Boolean) as typeof allRoutes;
+  allRoutes.push(...waypointRoutes);
+
+  // ── Deduplicate: keep only genuinely distinct paths ──────────────────────
+  const distinct: typeof allRoutes = [];
+  for (const route of allRoutes) {
+    const isNew = distinct.every((existing) => areRoutesDistinct(existing.latLngCoords, route.latLngCoords));
+    if (isNew) distinct.push(route);
+  }
+
+  return distinct;
 }
+
 
 const FALLBACK_INCIDENTS = [
   { title: "Recent Incident Nearby", category: "Suspicious Activity", severity: "High", location: "5th & Elm St", lat: 41.8855, lng: -87.6270 },
@@ -459,33 +497,6 @@ app.post("/api/saferoute", async (req, res) => {
   } catch (error) {
     console.error("Error in /api/saferoute:", error);
     res.status(500).json({ error: error instanceof Error ? error.message : "Failed to find a safe route" });
-  }
-});
-
-// AI Safety Assistant / Chat Advisor
-app.post("/api/chat-advisor", geminiLimiter, async (req, res) => {
-  try {
-    const { message } = req.body || {};
-    const ai = getGenAI();
-
-    if (!ai) {
-      return res.json({
-        reply: `[CrimeVision Tactical Advisor]: I am monitoring sector activity near your position. For suspicious behavior or emergencies, press the EMERGENCY SOS button immediately or request patrol dispatch.`
-      });
-    }
-
-    const response = await ai.models.generateContent({
-      model: "gemini-3.6-flash",
-      contents: message,
-      config: {
-        systemInstruction: "You are CrimeVision AI Tactical Assistant. You provide helpful, calm, authoritative safety guidance for citizens and law enforcement officers.",
-      }
-    });
-
-    res.json({ reply: response.text });
-  } catch (error) {
-    console.error("Error in /api/chat-advisor:", error);
-    res.status(500).json({ error: "Tactical advisor unavailable" });
   }
 });
 

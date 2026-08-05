@@ -1,5 +1,6 @@
 import 'leaflet/dist/leaflet.css';
 import React, { useCallback, useEffect, useState, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, CircleMarker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { RouteOption, IncidentAlert } from '../types';
@@ -109,6 +110,14 @@ function MapController({ center }: MapControllerProps) {
   const userInteractedRef = useRef(false);
   const isUserDraggingRef = useRef(false);
 
+  // Expose recenter so the portal button can call it
+  (map as any).__recenterFn = () => {
+    userInteractedRef.current = false;
+    isUserDraggingRef.current = false;
+    prevCenterRef.current = center;
+    map.flyTo(center, map.getZoom(), { duration: 1.2 });
+  };
+
   useEffect(() => {
     const handleUserStart = () => {
       userInteractedRef.current = true;
@@ -160,38 +169,48 @@ function MapController({ center }: MapControllerProps) {
     }
   }, [center, map]);
 
-  const handleRecenter = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    e.preventDefault();
-    userInteractedRef.current = false;
-    isUserDraggingRef.current = false;
-    prevCenterRef.current = center;
-    map.flyTo(center, map.getZoom(), { duration: 1.2 });
-  };
+  // Pure logic — renders nothing into the map DOM tree
+  return null;
+}
 
-  return (
-    <div className="leaflet-bottom leaflet-right" style={{ zIndex: 1000, pointerEvents: 'auto' }}>
-      <div className="leaflet-control m-3">
-        <button
-          type="button"
-          onClick={handleRecenter}
-          title="Recenter map on your location"
-          className="bg-white/90 hover:bg-white text-slate-800 p-2.5 rounded-xl border border-black/10 shadow-md backdrop-blur-md flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
-        >
-          <span className="material-symbols-outlined text-lg text-[#2563eb]">my_location</span>
-        </button>
-      </div>
-    </div>
+/** Recenter button — rendered via portal into Leaflet's own control corner */
+function RecenterControl() {
+  const map = useMap();
+  const [container, setContainer] = useState<Element | null>(null);
+
+  useEffect(() => {
+    // Leaflet creates .leaflet-bottom.leaflet-right synchronously
+    const el = map.getContainer().querySelector('.leaflet-bottom.leaflet-right');
+    setContainer(el);
+  }, [map]);
+
+  if (!container) return null;
+
+  return createPortal(
+    <div className="leaflet-control m-3">
+      <button
+        type="button"
+        title="Recenter map on your location"
+        onClick={(e) => {
+          e.stopPropagation();
+          (map as any).__recenterFn?.();
+        }}
+        className="bg-white/90 hover:bg-white text-slate-800 p-2.5 rounded-xl border border-black/10 shadow-md backdrop-blur-md flex items-center justify-center transition-all hover:scale-105 active:scale-95 cursor-pointer"
+      >
+        <span className="material-symbols-outlined text-lg text-[#2563eb]">my_location</span>
+      </button>
+    </div>,
+    container
   );
 }
 
-function RouteBounds({ coordinates }: { coordinates: [number, number][] }) {
+function RouteBounds({ coordinates, maxZoom = 15 }: { coordinates: [number, number][]; maxZoom?: number }) {
   const map = useMap();
   useEffect(() => {
     if (coordinates.length >= 2) {
-      map.fitBounds(coordinates, { padding: [36, 36], maxZoom: 15 });
+      map.fitBounds(coordinates, { padding: [40, 40], maxZoom, animate: true, duration: 0.8 });
     }
-  }, [coordinates, map]);
+  }, [coordinates, map, maxZoom]);
   return null;
 }
 
@@ -464,8 +483,11 @@ export const MapView: React.FC<MapViewProps> = () => {
             style={{ background: '#eef0f4' }}
           >
           <MapController center={mapCenter} />
+          <RecenterControl />
           {hasSearched && activeRoute?.latLngCoords && (
-            <RouteBounds coordinates={activeRoute.latLngCoords} />
+            <React.Fragment key={selectedRouteId}>
+              <RouteBounds coordinates={activeRoute.latLngCoords} />
+            </React.Fragment>
           )}
 
           {/* Light OpenStreetMap tiles keep route overlays readable. */}
@@ -707,75 +729,113 @@ export const MapView: React.FC<MapViewProps> = () => {
             <div className="flex flex-col gap-3">
               {routes.map((route) => {
                 const isSelected = route.id === selectedRouteId;
-                const isMinimalRisk = route.riskLevel === 'Minimal';
+                const color = routeColor(route, routes);
+                const tagColors: Record<string, string> = {
+                  RECOMMENDED: 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30',
+                  FASTEST:     'bg-amber-500/20 text-amber-300 border border-amber-500/30',
+                  ALTERNATE:   'bg-[#32343d] text-[#c3c6d7] border border-white/10',
+                };
+                const riskDot: Record<string, string> = {
+                  Minimal:  'bg-emerald-400',
+                  Moderate: 'bg-amber-400',
+                  High:     'bg-red-400',
+                };
+                const scoreColor =
+                  route.safetyScore >= 80 ? 'text-emerald-300' :
+                  route.safetyScore >= 50 ? 'text-amber-300' : 'text-red-400';
                 return (
                   <div
                     key={route.id}
                     onClick={() => setSelectedRouteId(route.id)}
-                    className={`glass-card p-5 rounded-2xl cursor-pointer transition-all border relative overflow-hidden ${
+                    className={`glass-card rounded-2xl cursor-pointer transition-all border relative overflow-hidden ${
                       isSelected
-                        ? 'border-[#b4c5ff] bg-[#1d1f27]'
-                        : 'border-white/10 hover:border-white/30 opacity-85'
+                        ? 'border-[#b4c5ff]/60 bg-[#1d1f27] shadow-lg shadow-blue-900/20'
+                        : 'border-white/10 hover:border-white/30 opacity-80 hover:opacity-100'
                     }`}
                   >
-                    <div className={`absolute top-0 left-0 w-1 h-full ${isMinimalRisk ? 'bg-[#b4c5ff]' : 'bg-[#fb923c]'}`} />
+                    {/* Color accent stripe matching map polyline */}
+                    <div
+                      className="absolute top-0 left-0 w-1.5 h-full rounded-l-2xl"
+                      style={{ background: color }}
+                    />
 
-                    <div className="flex justify-between items-start mb-2">
-                      <div>
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="font-headline font-bold text-lg text-white">{route.name}</span>
-                          <span
-                            className={`px-2 py-0.5 rounded text-[10px] font-mono-data font-bold uppercase ${
-                              route.tag === 'RECOMMENDED'
-                                ? 'bg-[#b4c5ff]/20 text-[#b4c5ff]'
-                                : 'bg-[#32343d] text-[#c3c6d7]'
-                            }`}
-                          >
-                            {route.tag}
+                    <div className="pl-5 pr-4 pt-4 pb-3">
+                      {/* Header row */}
+                      <div className="flex justify-between items-start mb-2">
+                        <div>
+                          <div className="flex items-center gap-2 mb-1 flex-wrap">
+                            <span className="font-headline font-bold text-lg text-white">{route.name}</span>
+                            <span className={`px-2 py-0.5 rounded text-[10px] font-mono-data font-bold uppercase ${tagColors[route.tag] ?? tagColors.ALTERNATE}`}>
+                              {route.tag}
+                            </span>
+                          </div>
+                          <span className="font-mono-data text-xs text-[#c3c6d7]">
+                            {route.durationMinutes} min · {route.distanceMiles} mi
                           </span>
                         </div>
-                        <span className="font-mono-data text-xs text-[#c3c6d7]">
-                          {route.durationMinutes} min • {route.distanceMiles} mi
-                        </span>
-                      </div>
 
-                      <div className="flex flex-col items-end">
-                        <span
-                          className={`font-headline text-3xl font-extrabold leading-none ${
-                            isMinimalRisk ? 'text-[#b4c5ff]' : 'text-[#fb923c]'
-                          }`}
-                        >
-                          {route.safetyScore}
-                        </span>
-                        <span className="font-mono-data text-[10px] uppercase text-[#8d90a0]">Safety Score</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 mb-3">
-                      <span className={`w-2 h-2 rounded-full ${isMinimalRisk ? 'bg-[#4ade80]' : 'bg-[#fb923c]'}`} />
-                      <span className="font-body text-xs text-[#c3c6d7]">Risk: {route.riskLevel}</span>
-                    </div>
-
-                    {route.warnings && route.warnings.length > 0 && (
-                      <p className="font-body text-xs text-[#ffb4ab] mb-2 bg-[#93000a]/20 p-2 rounded border border-[#ffb4ab]/20">
-                        ⚠️ {route.warnings.join(', ')}
-                      </p>
-                    )}
-
-                    <div className="border-t border-white/10 pt-2.5 mt-2 flex flex-wrap gap-3">
-                      {route.highlights.map((hl, i) => (
-                        <div key={i} className="flex items-center gap-1.5 text-xs text-[#c3c6d7]">
-                          <span className="material-symbols-outlined text-sm text-[#b4c5ff]">
-                            {hl.includes('Lit') ? 'lightbulb' : 'local_police'}
+                        {/* Safety score badge */}
+                        <div className="flex flex-col items-end shrink-0 ml-3">
+                          <span className={`font-headline text-3xl font-extrabold leading-none ${scoreColor}`}>
+                            {route.safetyScore}
                           </span>
-                          <span className="font-mono-data text-[10px]">{hl}</span>
+                          <span className="font-mono-data text-[10px] uppercase text-[#8d90a0]">Safety</span>
                         </div>
-                      ))}
+                      </div>
+
+                      {/* Risk level */}
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${riskDot[route.riskLevel] ?? 'bg-gray-400'}`} />
+                        <span className="font-body text-xs text-[#c3c6d7]">Risk Level: <strong className="text-white">{route.riskLevel}</strong></span>
+                      </div>
+
+                      {/* Warnings */}
+                      {route.warnings && route.warnings.length > 0 && (
+                        <div className="mb-2 p-2 bg-red-500/10 border border-red-500/20 rounded-lg">
+                          {route.warnings.slice(0, 2).map((w, i) => (
+                            <p key={i} className="font-body text-[11px] text-red-300 flex items-start gap-1.5">
+                              <span className="shrink-0 mt-0.5">⚠️</span>{w}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Highlights */}
+                      <div className="border-t border-white/10 pt-2.5 mt-2 flex flex-wrap gap-x-3 gap-y-1.5 mb-3">
+                        {route.highlights.map((hl, i) => (
+                          <div key={i} className="flex items-center gap-1 text-xs text-[#c3c6d7]">
+                            <span className="material-symbols-outlined text-xs" style={{ color }}>
+                              {hl.toLowerCase().includes('lit') || hl.toLowerCase().includes('light') ? 'lightbulb' :
+                               hl.toLowerCase().includes('patrol') || hl.toLowerCase().includes('police') ? 'local_police' :
+                               hl.toLowerCase().includes('cctv') ? 'videocam' : 'shield'}
+                            </span>
+                            <span className="font-mono-data text-[10px]">{hl}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Follow / Select button */}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); setSelectedRouteId(route.id); }}
+                        className={`w-full py-2 rounded-xl font-mono-data text-xs font-bold uppercase tracking-widest transition-all flex items-center justify-center gap-2 ${
+                          isSelected
+                            ? 'text-white border border-[#b4c5ff]/50'
+                            : 'bg-white/5 hover:bg-white/10 text-[#c3c6d7] border border-white/10'
+                        }`}
+                        style={isSelected ? { background: `${color}22`, borderColor: color, color } : {}}
+                      >
+                        <span className="material-symbols-outlined text-sm">
+                          {isSelected ? 'navigation' : 'route'}
+                        </span>
+                        {isSelected ? 'Following This Route' : 'Follow This Route'}
+                      </button>
                     </div>
                   </div>
                 );
               })}
             </div>
+
           </div>
 
           {/* ── Right: detail tactical map panel ── */}
@@ -798,8 +858,11 @@ export const MapView: React.FC<MapViewProps> = () => {
                 style={{ background: '#eef0f4' }}
               >
                 <MapController center={mapCenter} />
+                <RecenterControl />
                 {hasSearched && activeRoute?.latLngCoords && (
-                  <RouteBounds coordinates={activeRoute.latLngCoords} />
+                  <React.Fragment key={selectedRouteId}>
+                    <RouteBounds coordinates={activeRoute.latLngCoords} maxZoom={16} />
+                  </React.Fragment>
                 )}
 
               <TileLayer

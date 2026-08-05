@@ -9,7 +9,6 @@ import { Header } from './components/Header';
 import { BottomNavBar } from './components/BottomNavBar';
 import { EmergencyModal } from './components/EmergencyModal';
 import { ReportModal } from './components/ReportModal';
-import { AIChatDrawer } from './components/AIChatDrawer';
 import { useAuth } from './context/AuthContext';
 
 import { HomeView } from './views/HomeView';
@@ -27,7 +26,6 @@ export default function App() {
   const [alerts, setAlerts] = useState<IncidentAlert[]>([]);
   const [isSOSOpen, setIsSOSOpen] = useState<boolean>(false);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
-  const [isAIChatOpen, setIsAIChatOpen] = useState<boolean>(false);
   const [newCitizenAlert, setNewCitizenAlert] = useState<IncidentAlert | null>(null);
 
   const fetchAlerts = useCallback(async () => {
@@ -121,16 +119,6 @@ export default function App() {
         )}
       </main>
 
-      {/* Floating AI Safety Advisor Toggle Button */}
-      <button
-        onClick={() => setIsAIChatOpen(!isAIChatOpen)}
-        className="fixed bottom-20 md:bottom-8 right-4 md:right-8 z-40 bg-[#2563eb] text-white p-3.5 rounded-full shadow-[0_0_20px_rgba(37,99,235,0.6)] hover:bg-blue-600 transition-all active:scale-95 flex items-center gap-2 font-headline font-semibold text-xs border border-blue-400/40"
-        title="Open AI Tactical Safety Advisor"
-      >
-        <span className="material-symbols-outlined text-xl">psychology</span>
-        <span className="hidden sm:inline">AI Tactical Advisor</span>
-      </button>
-
       {/* Mobile Bottom Navigation */}
       <BottomNavBar
         currentView={currentView}
@@ -146,8 +134,6 @@ export default function App() {
         onClose={() => setIsReportOpen(false)}
         onAddReport={handleAddReport}
       />
-
-      <AIChatDrawer isOpen={isAIChatOpen} onClose={() => setIsAIChatOpen(false)} />
       {newCitizenAlert && (
         <button
           type="button"
