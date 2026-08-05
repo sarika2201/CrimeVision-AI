@@ -1,5 +1,5 @@
 import 'leaflet/dist/leaflet.css';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, Polyline, CircleMarker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import { RouteOption, IncidentAlert } from '../types';
@@ -58,16 +58,43 @@ const userIcon = L.divIcon({
   popupAnchor: [0, -18],
 });
 
-// ─── MapController: re-centres map when userPos changes ──────────────────────
+// ─── MapController: re-centres map when center changes (preserves manual pan/zoom) ──
 
 interface MapControllerProps {
   center: [number, number];
 }
 function MapController({ center }: MapControllerProps) {
   const map = useMap();
+  const prevCenterRef = useRef<[number, number] | null>(null);
+  const userInteractedRef = useRef(false);
+
   useEffect(() => {
-    map.flyTo(center, map.getZoom(), { duration: 1.2 });
+    const handleUserInteraction = (e: L.LeafletEvent) => {
+      if (e.type === 'movestart' && (e as any).originalEvent) {
+        userInteractedRef.current = true;
+      }
+    };
+    map.on('movestart', handleUserInteraction);
+    return () => {
+      map.off('movestart', handleUserInteraction);
+    };
+  }, [map]);
+
+  useEffect(() => {
+    const prev = prevCenterRef.current;
+    if (!prev) {
+      map.setView(center, map.getZoom());
+      prevCenterRef.current = center;
+      return;
+    }
+
+    const dist = Math.hypot(center[0] - prev[0], center[1] - prev[1]);
+    if (dist > 0.005 || !userInteractedRef.current) {
+      map.flyTo(center, map.getZoom(), { duration: 1.2 });
+      prevCenterRef.current = center;
+    }
   }, [center, map]);
+
   return null;
 }
 
@@ -261,12 +288,21 @@ export const MapView: React.FC<MapViewProps> = () => {
         {/* Leaflet map fills the banner */}
         {mapCenter ? (
           <MapContainer
-          center={mapCenter}
-          zoom={DEFAULT_ZOOM}
-          className="w-full h-full"
-          zoomControl={false}
-          style={{ background: '#eef0f4' }}
-        >
+            center={mapCenter}
+            zoom={DEFAULT_ZOOM}
+            minZoom={3}
+            maxZoom={18}
+            dragging={true}
+            inertia={true}
+            zoomControl={true}
+            scrollWheelZoom={true}
+            doubleClickZoom={true}
+            touchZoom={true}
+            boxZoom={true}
+            keyboard={true}
+            className="w-full h-full"
+            style={{ background: '#eef0f4' }}
+          >
           <MapController center={mapCenter} />
           {hasSearched && activeRoute?.latLngCoords && (
             <RouteBounds coordinates={activeRoute.latLngCoords} />
@@ -359,7 +395,7 @@ export const MapView: React.FC<MapViewProps> = () => {
         )}
 
         {mapCenter && !userPos && (isLocating || locationNotice) && (
-          <div className="absolute left-4 right-4 bottom-5 md:left-8 md:right-auto md:max-w-md z-[400] bg-white/90 backdrop-blur-md border border-[#cbd5e1] rounded-xl shadow-sm px-4 py-3 flex items-center gap-3">
+          <div className="absolute left-4 right-4 bottom-5 md:left-8 md:right-auto md:max-w-md z-[400] bg-white/90 backdrop-blur-md border border-[#cbd5e1] rounded-xl shadow-sm px-4 py-3 flex items-center gap-3 pointer-events-none">
             <span className={`material-symbols-outlined text-lg ${isLocating ? 'animate-spin text-[#2563eb]' : 'text-[#2563eb]'}`}>
               {isLocating ? 'sync' : 'my_location'}
             </span>
@@ -372,7 +408,7 @@ export const MapView: React.FC<MapViewProps> = () => {
               <button
                 type="button"
                 onClick={handleEnableLocation}
-                className="shrink-0 bg-[#2563eb] border border-blue-600 text-white font-mono-data text-xs font-bold px-3 py-2 rounded-lg hover:bg-blue-600 transition-colors"
+                className="shrink-0 bg-[#2563eb] border border-blue-600 text-white font-mono-data text-xs font-bold px-3 py-2 rounded-lg hover:bg-blue-600 transition-colors pointer-events-auto"
               >
                 Enable Location
               </button>
@@ -575,11 +611,20 @@ export const MapView: React.FC<MapViewProps> = () => {
           <div className="lg:col-span-7 h-[500px] lg:h-full min-h-[500px] relative rounded-2xl overflow-hidden glass-card !bg-white/90 border border-black/10 shadow-sm">
             {mapCenter ? (
               <MapContainer
-              center={mapCenter}
-              zoom={15}
-              className="w-full h-full"
-              zoomControl={true}
-              style={{ background: '#eef0f4' }}
+                center={mapCenter}
+                zoom={15}
+                minZoom={3}
+                maxZoom={18}
+                dragging={true}
+                inertia={true}
+                zoomControl={true}
+                scrollWheelZoom={true}
+                doubleClickZoom={true}
+                touchZoom={true}
+                boxZoom={true}
+                keyboard={true}
+                className="w-full h-full"
+                style={{ background: '#eef0f4' }}
               >
                 <MapController center={mapCenter} />
                 {hasSearched && activeRoute?.latLngCoords && (
@@ -677,7 +722,7 @@ export const MapView: React.FC<MapViewProps> = () => {
             )}
 
             {/* Active path chip overlay */}
-            <div className="absolute bottom-4 left-4 z-[400] bg-white/90 backdrop-blur-md px-4 py-2.5 rounded-xl border border-black/10 shadow-sm flex items-center gap-3">
+            <div className="absolute bottom-4 left-4 z-[400] bg-white/90 backdrop-blur-md px-4 py-2.5 rounded-xl border border-black/10 shadow-sm flex items-center gap-3 pointer-events-none">
               <div className="w-3 h-3 rounded-full bg-[#2563eb] animate-ping" />
               <div>
                 <span className="font-mono-data text-[10px] text-[#2563eb] block uppercase">ACTIVE PATH</span>
@@ -688,7 +733,7 @@ export const MapView: React.FC<MapViewProps> = () => {
             </div>
 
             {/* Incident count badge */}
-            <div className="absolute top-4 right-4 z-[400] bg-white/90 backdrop-blur-md px-3 py-2 rounded-xl border border-black/10 shadow-sm flex items-center gap-2">
+            <div className="absolute top-4 right-4 z-[400] bg-white/90 backdrop-blur-md px-3 py-2 rounded-xl border border-black/10 shadow-sm flex items-center gap-2 pointer-events-none">
               <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
               <span className="font-mono-data text-[10px] text-[#334155]">
                 {incidentsWithCoords.length} LIVE INCIDENT{incidentsWithCoords.length !== 1 ? 'S' : ''}
