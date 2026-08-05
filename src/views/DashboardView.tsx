@@ -521,13 +521,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {/* Quick Actions */}
           <div className="glass-card p-5 rounded-2xl">
             <h3 className="font-headline font-bold text-[#e1e2ed] text-base mb-4">Quick Actions</h3>
-            <button
-              onClick={onOpenReportModal}
-              className="w-full bg-[#2563eb] text-white font-headline font-semibold py-3 rounded-xl flex justify-center items-center gap-2 hover:bg-blue-600 transition-colors shadow-md"
-            >
-              <span className="material-symbols-outlined">report</span>
-              File Report
-            </button>
+            {user?.role === 'citizen' && (
+              <button
+                onClick={onOpenReportModal}
+                className="w-full bg-[#2563eb] text-white font-headline font-semibold py-3 rounded-xl flex justify-center items-center gap-2 hover:bg-blue-600 transition-colors shadow-md"
+              >
+                <span className="material-symbols-outlined">report</span>
+                File Report
+              </button>
+            )}
             <div className="mt-3 grid grid-cols-2 gap-3">
               <button
                 onClick={() => onSelectView('map')}
