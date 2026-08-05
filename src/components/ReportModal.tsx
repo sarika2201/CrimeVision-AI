@@ -36,13 +36,20 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, onAdd
     setIsSubmitting(true);
     try {
       // 1. Analyze report via AI Triage endpoint
-      const res = await fetch('/api/analyze-report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category, location, description })
-      });
-      const data = await res.json();
-      setAiTriageResult(data);
+      let data: any = {};
+      try {
+        const res = await fetch('/api/analyze-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category, location, description })
+        });
+        if (res.ok) {
+          data = await res.json();
+          setAiTriageResult(data);
+        }
+      } catch (aiErr) {
+        console.warn('AI Triage fallback in ReportModal:', aiErr);
+      }
 
       const title = `${data.assessedCategory || category} Report`;
       const assessedCategory = (data.assessedCategory as any) || category;

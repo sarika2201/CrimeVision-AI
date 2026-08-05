@@ -79,14 +79,21 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onAddReport }) => {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch('/api/analyze-report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ category: cause, location: address, description, authority })
-      });
-      const analysis = await response.json();
-      const reference = analysis.incidentId || `RPT-${Date.now().toString().slice(-6)}`;
+      let analysis: any = {};
+      try {
+        const response = await fetch('/api/analyze-report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ category: cause, location: address, description, authority })
+        });
+        if (response.ok) {
+          analysis = await response.json();
+        }
+      } catch (aiErr) {
+        console.warn('AI analysis fallback in ReportsView:', aiErr);
+      }
 
+      const reference = analysis.incidentId || `RPT-${Date.now().toString().slice(-6)}`;
       const title = `${analysis.assessedCategory || cause} Report`;
       const category = (analysis.assessedCategory as IncidentAlert['category']) || (cause === 'Other' ? 'Suspicious Activity' : cause as IncidentAlert['category']);
       const severity = (analysis.assessedSeverity as IncidentAlert['severity']) || 'Moderate';

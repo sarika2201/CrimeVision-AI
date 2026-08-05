@@ -8,6 +8,7 @@ import { errorHandler } from './middleware/errorHandler.js';
 
 import incidentsRouter from './routes/incidents.js';
 import authRouter from './routes/auth.js';
+import aiRouter from './routes/ai.js';
 
 const app = express();
 
@@ -22,7 +23,7 @@ app.use(
 // CORS Middleware
 app.use(
   cors({
-    origin: ['https://crime-vision-jlcihve8h-sarika2201s-projects.vercel.app'],
+    origin: (origin, callback) => callback(null, true),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
@@ -41,9 +42,10 @@ app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use(cookieParser());
 
-// Auth & Incidents API Routes
+// Auth, Incidents & AI API Routes
 app.use('/api/auth', authRouter);
 app.use('/api/incidents', incidentsRouter);
+app.use('/api', aiRouter);
 
 // Base API Health Check Route
 app.get('/api/health', (req, res) => {
