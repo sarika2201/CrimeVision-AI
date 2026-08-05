@@ -120,7 +120,7 @@ interface MapViewProps {
 export const MapView: React.FC<MapViewProps> = () => {
   const [origin, setOrigin] = useState<string>('Current Location');
   const [destination, setDestination] = useState<string>('Downtown Hub');
-  const [timeFilter, setTimeFilter] = useState<'Tomorrow' | 'Next Week' | 'Downtown District'>('Tomorrow');
+
   const [routes, setRoutes] = useState<RouteOption[]>(INITIAL_ROUTES_WITH_COORDS);
   const [selectedRouteId, setSelectedRouteId] = useState<string>('route-a');
   const [hasSearched, setHasSearched] = useState<boolean>(false);
@@ -257,28 +257,6 @@ export const MapView: React.FC<MapViewProps> = () => {
     <div className="flex-1 pt-16 pb-24 md:pb-12 flex flex-col min-h-screen">
       {/* ── Full-bleed Leaflet Map Banner ── */}
       <section className="relative w-full h-[360px] md:h-[420px] bg-[#eef0f4] border-b border-black/10 overflow-hidden">
-        {/* Filter pills overlay */}
-        <div className="absolute top-4 left-4 md:left-8 z-[400] flex gap-2 overflow-x-auto max-w-[calc(100%-32px)] py-1">
-          {(['Tomorrow', 'Next Week', 'Downtown District'] as const).map((label) => (
-            <button
-              key={label}
-              onClick={() => setTimeFilter(label)}
-              className={`whitespace-nowrap px-4 py-1.5 rounded-full font-mono-data text-xs transition-colors flex items-center gap-1.5 ${
-                timeFilter === label
-                  ? 'bg-[#2563eb] border border-blue-600 text-white font-bold shadow-sm'
-                  : 'bg-white/90 backdrop-blur-md border border-[#cbd5e1] text-[#334155] hover:bg-white'
-              }`}
-            >
-              {label === 'Tomorrow' && (
-                <span className="material-symbols-outlined text-sm">calendar_today</span>
-              )}
-              {label === 'Downtown District' && (
-                <span className="material-symbols-outlined text-sm">location_on</span>
-              )}
-              {label}
-            </button>
-          ))}
-        </div>
 
         {/* Leaflet map fills the banner */}
         {mapCenter ? (
@@ -405,6 +383,52 @@ export const MapView: React.FC<MapViewProps> = () => {
         {/* Gradient fade at bottom */}
         <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#eef0f4] to-transparent z-[300] pointer-events-none" />
       </section>
+
+      {/* ── Current Location Bar ── */}
+      <div className="w-full px-4 md:px-8 py-3 bg-[#13151e] border-b border-white/5">
+        <div className="max-w-7xl mx-auto flex items-center gap-3">
+          <div className="flex items-center gap-2 text-[#b4c5ff]">
+            <span className="material-symbols-outlined text-base">my_location</span>
+            <span className="font-mono-data text-[11px] uppercase tracking-widest text-[#8d90a0]">Current Location</span>
+          </div>
+          <div className="h-4 w-px bg-white/10" />
+          {isLocating ? (
+            <span className="flex items-center gap-1.5 font-mono-data text-xs text-[#8d90a0]">
+              <span className="material-symbols-outlined text-sm animate-spin text-[#2563eb]">sync</span>
+              Detecting location…
+            </span>
+          ) : userPos ? (
+            <span className="font-mono-data text-xs text-[#e1e2ed] tracking-wide">
+              {userPos[0].toFixed(5)}°N, {userPos[1].toFixed(5)}°E
+            </span>
+          ) : (
+            <span className="font-mono-data text-xs text-[#8d90a0] italic">
+              {locationNotice || 'Location not available'}
+            </span>
+          )}
+          {!isLocating && !userPos && (
+            <>
+              <div className="h-4 w-px bg-white/10" />
+              <button
+                type="button"
+                onClick={handleEnableLocation}
+                className="font-mono-data text-[10px] uppercase tracking-wider text-[#b4c5ff] hover:text-white border border-[#b4c5ff]/30 hover:border-[#b4c5ff] px-2.5 py-1 rounded-lg transition-colors"
+              >
+                Enable GPS
+              </button>
+            </>
+          )}
+          {userPos && (
+            <>
+              <div className="h-4 w-px bg-white/10" />
+              <span className="flex items-center gap-1 font-mono-data text-[10px] text-emerald-400 uppercase tracking-wider">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping inline-block" />
+                GPS Active
+              </span>
+            </>
+          )}
+        </div>
+      </div>
 
       {/* ── Main Routing Canvas ── */}
       <section className="flex-1 px-4 md:px-8 py-6">

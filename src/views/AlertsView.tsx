@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { IncidentAlert } from '../types';
 import { useIncidentSocket } from '../hooks/useIncidentSocket';
+import { useAuth } from '../context/AuthContext';
 
 interface AlertsViewProps {
   alerts: IncidentAlert[];
@@ -8,7 +9,16 @@ interface AlertsViewProps {
   onRefreshAlerts?: () => void;
 }
 
+const STATUS_COLORS: Record<string, string> = {
+  Dispatched: 'bg-blue-500/20 text-blue-300 border-blue-500/40',
+  Investigating: 'bg-amber-500/20 text-amber-300 border-amber-500/40',
+  Monitoring: 'bg-purple-500/20 text-purple-300 border-purple-500/40',
+  Resolved: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+};
+
 export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModal, onRefreshAlerts }) => {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [filterSeverity, setFilterSeverity] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [fetchedIncidents, setFetchedIncidents] = useState<IncidentAlert[] | null>(null);
@@ -219,24 +229,36 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <select
-                      value={alt.status}
-                      onChange={(e) => handleStatusChange(alt.id, e.target.value as IncidentAlert['status'])}
-                      className="bg-[#191b23] px-2.5 py-1 rounded text-[10px] font-mono-data text-[#e1e2ed] border border-white/10 focus:outline-none focus:border-[#b4c5ff] cursor-pointer"
-                    >
-                      <option value="Dispatched">Status: Dispatched</option>
-                      <option value="Investigating">Status: Investigating</option>
-                      <option value="Monitoring">Status: Monitoring</option>
-                      <option value="Resolved">Status: Resolved</option>
-                    </select>
+                    {isAdmin ? (
+                      <>
+                        <select
+                          value={alt.status}
+                          onChange={(e) => handleStatusChange(alt.id, e.target.value as IncidentAlert['status'])}
+                          className="bg-[#191b23] px-2.5 py-1 rounded text-[10px] font-mono-data text-[#e1e2ed] border border-white/10 focus:outline-none focus:border-[#b4c5ff] cursor-pointer"
+                        >
+                          <option value="Dispatched">Status: Dispatched</option>
+                          <option value="Investigating">Status: Investigating</option>
+                          <option value="Monitoring">Status: Monitoring</option>
+                          <option value="Resolved">Status: Resolved</option>
+                        </select>
 
-                    <button
-                      onClick={() => handleDeleteIncident(alt.id)}
-                      className="text-[#8d90a0] hover:text-red-400 p-1 transition-colors rounded"
-                      title="Delete Incident"
-                    >
-                      <span className="material-symbols-outlined text-sm">delete</span>
-                    </button>
+                        <button
+                          onClick={() => handleDeleteIncident(alt.id)}
+                          className="text-[#8d90a0] hover:text-red-400 p-1 transition-colors rounded"
+                          title="Delete Incident"
+                        >
+                          <span className="material-symbols-outlined text-sm">delete</span>
+                        </button>
+                      </>
+                    ) : (
+                      <span
+                        className={`px-2.5 py-1 rounded border text-[10px] font-mono-data uppercase tracking-wide ${
+                          STATUS_COLORS[alt.status] ?? 'bg-white/10 text-[#c3c6d7] border-white/20'
+                        }`}
+                      >
+                        {alt.status}
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
