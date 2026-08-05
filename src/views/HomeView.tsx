@@ -1,13 +1,14 @@
 import React from 'react';
-import { ViewMode } from '../types';
+import { User, ViewMode } from '../types';
 import { ASSET_IMAGES } from '../data/mockData';
 
 interface HomeViewProps {
   onSelectView: (view: ViewMode) => void;
   onOpenReportModal: () => void;
+  user: User | null;
 }
 
-export const HomeView: React.FC<HomeViewProps> = ({ onSelectView, onOpenReportModal }) => {
+export const HomeView: React.FC<HomeViewProps> = ({ onSelectView, onOpenReportModal, user }) => {
   return (
     <div className="flex-grow flex flex-col pt-16 md:pt-16 pb-20 md:pb-8">
       {/* Hero Section */}
@@ -56,13 +57,15 @@ export const HomeView: React.FC<HomeViewProps> = ({ onSelectView, onOpenReportMo
                 View Map
               </button>
 
-              <button
-                onClick={onOpenReportModal}
-                className="bg-[#93000a]/30 border border-[#ffb4ab]/40 text-[#ffb4ab] font-headline font-semibold text-sm px-5 py-3.5 rounded-xl hover:bg-[#93000a]/60 transition-all flex items-center gap-2"
-              >
-                <span className="material-symbols-outlined text-lg">report</span>
-                File Incident Report
-              </button>
+              {user?.role === 'citizen' && (
+                <button
+                  onClick={onOpenReportModal}
+                  className="bg-[#93000a]/30 border border-[#ffb4ab]/40 text-[#ffb4ab] font-headline font-semibold text-sm px-5 py-3.5 rounded-xl hover:bg-[#93000a]/60 transition-all flex items-center gap-2"
+                >
+                  <span className="material-symbols-outlined text-lg">report</span>
+                  File Incident Report
+                </button>
+              )}
             </div>
           </div>
 

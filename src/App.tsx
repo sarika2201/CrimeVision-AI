@@ -102,6 +102,7 @@ export default function App() {
           <HomeView
             onSelectView={setCurrentView}
             onOpenReportModal={openReportForm}
+            user={user}
           />
         )}
 
