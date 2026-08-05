@@ -39,7 +39,7 @@ export const Header: React.FC<HeaderProps> = ({ currentView, onSelectView, onOpe
           )}
         </button>
 
-        {user?.role === 'admin' && <button onClick={() => onSelectView('admin')} className={`font-mono-data text-xs uppercase tracking-wider transition-colors relative py-1 ${currentView === 'admin' ? 'text-[#b4c5ff] font-semibold' : 'text-[#c3c6d7] hover:text-[#b4c5ff]'}`}>Admin</button>}
+
 
         <button
           onClick={() => onSelectView('dashboard')}
