@@ -1,0 +1,280 @@
+import express from 'express';
+import mongoose from 'mongoose';
+import multer from 'multer';
+import Incident from '../models/Incident.js';
+import { requireAuth, requireRole } from '../middleware/auth.js';
+import { broadcastNewIncident, broadcastIncidentUpdate } from '../sockets/socket.js';
+import { uploadToCloudinary } from '../lib/cloudinary.js';
+
+const router = express.Router();
+
+const upload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 4 },
+  fileFilter: (_req, file, callback) => {
+    if (file.mimetype.startsWith('image/')) {
+      callback(null, true);
+      return;
+    }
+    callback(new Error('Only image files can be attached to an incident report.'));
+  },
+});
+
+// In-memory mode starts empty. Alerts are created only when a citizen submits
+// a report through POST /api/incidents.
+let mockIncidents = [];
+
+
+const isDbConnected = () => mongoose.connection.readyState === 1;
+
+/**
+ * GET /api/incidents
+ * Query filters: sector, category, severity, startDate, endDate
+ */
+router.get('/', requireAuth, async (req, res, next) => {
+  try {
+    const { sector, category, severity, startDate, endDate } = req.query;
+
+    if (isDbConnected()) {
+      const query = {};
+      if (sector && sector !== 'All') {
+        query.sector = { $regex: sector, $options: 'i' };
+      }
+      if (category && category !== 'All') {
+        query.category = category;
+      }
+      if (severity && severity !== 'All') {
+        query.severity = severity;
+      }
+      if (startDate || endDate) {
+        query.createdAt = {};
+        if (startDate) query.createdAt.$gte = new Date(startDate);
+        if (endDate) query.createdAt.$lte = new Date(endDate);
+      }
+
+      // Incidents are community-safety reports, so every authenticated user can see the same
+      // approved feed. The `all` flag is retained for the admin console's explicit audit intent.
+      const incidents = await Incident.find(query).sort({ createdAt: -1 });
+      return res.json({ success: true, persistent: true, count: incidents.length, data: incidents });
+    }
+
+    // Fallback: In-memory filtering
+    let results = [...mockIncidents];
+
+    if (sector && sector !== 'All') {
+      const secLower = sector.toLowerCase();
+      results = results.filter(item => item.sector && item.sector.toLowerCase().includes(secLower));
+    }
+    if (category && category !== 'All') {
+      results = results.filter(item => item.category === category);
+    }
+    if (severity && severity !== 'All') {
+      results = results.filter(item => item.severity === severity);
+    }
+    if (startDate) {
+      const startMs = new Date(startDate).getTime();
+      results = results.filter(item => new Date(item.createdAt || 0).getTime() >= startMs);
+    }
+    if (endDate) {
+      const endMs = new Date(endDate).getTime();
+      results = results.filter(item => new Date(item.createdAt || 0).getTime() <= endMs);
+    }
+
+    return res.json({ success: true, persistent: false, count: results.length, data: results });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * POST /api/incidents
+ * Creates a new incident report
+ */
+router.post('/', requireAuth, requireRole('citizen'), upload.array('photos', 4), async (req, res, next) => {
+  try {
+    const {
+      title,
+      category,
+      severity,
+      location,
+      distance = '0.1 mi away',
+      timestamp = 'Just now',
+      description,
+      status = 'Dispatched',
+      sector = 'Downtown Sector Alpha',
+      authority = 'Community Safety Team',
+      evidenceUrls = [],
+      lat,
+      lng
+    } = req.body;
+
+    if (!title || !description || !location) {
+      return res.status(400).json({
+        success: false,
+        message: 'Missing required incident fields: title, description, and location are required.'
+      });
+    }
+
+    const uploadedEvidenceUrls = await Promise.all(
+      (req.files || []).map(async (file) => {
+        const uploaded = await uploadToCloudinary(file.buffer, file.originalname);
+        return uploaded.secure_url;
+      })
+    );
+    const suppliedEvidenceUrls = Array.isArray(evidenceUrls)
+      ? evidenceUrls
+      : evidenceUrls ? [evidenceUrls] : [];
+    const allEvidenceUrls = [...suppliedEvidenceUrls, ...uploadedEvidenceUrls];
+
+    if (isDbConnected()) {
+      const newIncident = await Incident.create({
+        title,
+        category: category || 'Suspicious Activity',
+        severity: severity || 'Moderate',
+        location,
+        distance,
+        timestamp,
+        description,
+        status,
+        sector,
+        authority,
+        userId: mongoose.Types.ObjectId.isValid(req.user.id) ? req.user.id : undefined,
+        evidenceUrls: allEvidenceUrls,
+        lat,
+        lng
+      });
+
+      broadcastNewIncident(newIncident);
+
+      return res.status(201).json({
+        success: true,
+        message: 'Incident recorded successfully',
+        data: newIncident
+      });
+    }
+
+    // In-memory fallback
+    const newMockIncident = {
+      id: `alt-${Date.now()}`,
+      title,
+      category: category || 'Suspicious Activity',
+      severity: severity || 'Moderate',
+      location,
+      distance,
+      timestamp,
+      description,
+      status,
+      sector,
+      authority,
+      userId: req.user.id,
+      evidenceUrls: allEvidenceUrls,
+      lat,
+      lng,
+      createdAt: new Date().toISOString()
+    };
+
+    mockIncidents.unshift(newMockIncident);
+
+    broadcastNewIncident(newMockIncident);
+
+    return res.status(201).json({
+      success: true,
+      message: 'Incident recorded successfully (in-memory mode)',
+      data: newMockIncident
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+/**
+ * PATCH /api/incidents/:id/status
+ * Updates status of an incident
+ */
+router.patch('/:id/status', requireAuth, requireRole('authority', 'admin'), async (req, res, next) => {
+  try {
+    const allowedStatuses = ['Dispatched', 'Investigating', 'Resolved', 'Monitoring'];
+    const allowedSeverities = ['Critical', 'High', 'Moderate', 'Low'];
+    const { status, severity } = req.body;
+    if (status !== undefined && !allowedStatuses.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Choose a valid incident status.' });
+    }
+    if (severity !== undefined && !allowedSeverities.includes(severity)) {
+      return res.status(400).json({ success: false, message: 'Choose a valid report priority.' });
+    }
+    if (status === undefined && severity === undefined) {
+      return res.status(400).json({ success: false, message: 'Provide a status or priority to update.' });
+    }
+
+    if (isDbConnected()) {
+      const incident = mongoose.Types.ObjectId.isValid(req.params.id)
+        ? await Incident.findById(req.params.id)
+        : null;
+      if (!incident) return res.status(404).json({ success: false, message: 'Incident not found.' });
+      if (req.user.role === 'authority' && req.user.authority !== 'All Authorities' && incident.authority !== req.user.authority) {
+        return res.status(403).json({ success: false, message: 'This report is assigned to another authority.' });
+      }
+      if (status !== undefined) incident.status = status;
+      if (severity !== undefined) incident.severity = severity;
+      await incident.save();
+      broadcastIncidentUpdate(incident);
+      return res.json({ success: true, data: incident });
+    }
+
+    const incident = mockIncidents.find((item) => item.id === req.params.id);
+    if (!incident) return res.status(404).json({ success: false, message: 'Incident not found.' });
+    if (req.user.role === 'authority' && req.user.authority !== 'All Authorities' && incident.authority !== req.user.authority) {
+      return res.status(403).json({ success: false, message: 'This report is assigned to another authority.' });
+    }
+    if (status !== undefined) incident.status = status;
+    if (severity !== undefined) incident.severity = severity;
+    broadcastIncidentUpdate(incident);
+    return res.json({ success: true, data: incident });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.use((error, _req, res, next) => {
+  if (error instanceof multer.MulterError) {
+    return res.status(400).json({ success: false, message: error.message });
+  }
+  if (error.message === 'Only image files can be attached to an incident report.') {
+    return res.status(400).json({ success: false, message: error.message });
+  }
+  next(error);
+});
+
+/**
+ * DELETE /api/incidents/:id
+ * Deletes an incident by ID
+ */
+router.delete('/:id', requireAuth, requireRole('admin'), async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (isDbConnected()) {
+      let deleted = null;
+      if (mongoose.Types.ObjectId.isValid(id)) {
+        deleted = await Incident.findByIdAndDelete(id);
+      }
+      if (!deleted) {
+        return res.status(404).json({ success: false, message: 'Incident not found' });
+      }
+      return res.json({ success: true, message: 'Incident deleted successfully', id });
+    }
+
+    // In-memory fallback
+    const index = mockIncidents.findIndex(item => item.id === id);
+    if (index === -1) {
+      return res.status(404).json({ success: false, message: 'Incident not found' });
+    }
+
+    mockIncidents.splice(index, 1);
+    return res.json({ success: true, message: 'Incident deleted successfully', id });
+  } catch (error) {
+    next(error);
+  }
+});
+
+export default router;

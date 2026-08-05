@@ -1,0 +1,21 @@
+{
+  "name": "crimevision-ai-server",
+  "version": "1.0.0",
+  "description": "CrimeVision AI - Smart Crime Prediction & Analysis System Backend API",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "keywords": [
+    "crimevision",
+    "ai",
+    "crime-prediction",
+    "express",
+    "mongodb",
+    "socket.io"
+  ],
+  "author": "CrimeVision AI Team",
+  "license": "ISC"
+}

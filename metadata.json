@@ -1,0 +1,6 @@
+{
+  "name": "CrimeVision AI",
+  "description": "Smart Crime Prediction & Analysis System empowering law enforcement and communities with real-time AI intelligence, threat predictions, safe route optimization, and emergency SOS response.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
