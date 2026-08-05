@@ -502,6 +502,10 @@ app.post("/api/saferoute", async (req, res) => {
 
 app.use('/api/*', notFound);
 
+// Export the configured Express app so Vercel can run it as a serverless
+// function. The local development server is started only outside Vercel.
+export { app };
+
 async function startServer() {
   // Connect to MongoDB
   const persistentStorage = await connectDB();
@@ -531,4 +535,6 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
