@@ -1,9 +1,8 @@
-import type { Request, Response } from 'express';
-import { app } from '../server.ts';
-import { connectDB } from '../server/database/db.js';
+import type { Request, Response } from "express";
+import app from "../server/app.js";
+import { connectDB } from "../server/database/db.js";
 
-// Serverless functions can be reused between requests. Keep one connection
-// attempt per warm function instance instead of opening MongoDB repeatedly.
+// Reuse the database connection between serverless invocations.
 let databaseConnection: Promise<boolean> | undefined;
 
 export default async function handler(req: Request, res: Response) {
