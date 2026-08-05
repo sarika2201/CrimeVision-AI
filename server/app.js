@@ -22,7 +22,7 @@ app.use(
 // CORS Middleware
 app.use(
   cors({
-    origin: ['https://crime-vision-jlcihve8h-sarika2201s-projects.vercel.app/'],
+    origin: ['https://crime-vision-jlcihve8h-sarika2201s-projects.vercel.app'],
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
