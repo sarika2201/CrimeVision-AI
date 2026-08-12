@@ -58,4 +58,9 @@ export const broadcastIncidentUpdate = (incident) => {
   io.emit('incident_updated', incident);
 };
 
-export default { initSocket, getIO, broadcastNewIncident, broadcastIncidentUpdate };
+export const broadcastIncidentDeleted = (id) => {
+  if (!io) return;
+  io.emit('incident_deleted', { id });
+};
+
+export default { initSocket, getIO, broadcastNewIncident, broadcastIncidentUpdate, broadcastIncidentDeleted };

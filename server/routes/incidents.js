@@ -5,8 +5,9 @@ import Incident from '../models/Incident.js';
 import jwt from 'jsonwebtoken';
 import { config } from '../config/config.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
-import { broadcastNewIncident, broadcastIncidentUpdate } from '../sockets/socket.js';
+import { broadcastIncidentDeleted, broadcastNewIncident, broadcastIncidentUpdate } from '../sockets/socket.js';
 import { uploadToCloudinary } from '../lib/cloudinary.js';
+import { createStoredIncident, deleteStoredIncident, listStoredIncidents, updateStoredIncident } from '../lib/incidentStore.js';
 
 const router = express.Router();
 
@@ -46,11 +47,6 @@ const upload = multer({
   },
 });
 
-// In-memory mode starts empty. Alerts are created only when a citizen submits
-// a report through POST /api/incidents.
-let mockIncidents = [];
-
-
 const isDbConnected = () => mongoose.connection.readyState === 1;
 
 /**
@@ -82,7 +78,7 @@ router.get('/', requireAuth, async (req, res, next) => {
       return res.json({ success: true, persistent: true, count: incidents.length, data: incidents });
     }
 
-    let results = [...mockIncidents];
+    let results = await listStoredIncidents();
 
     if (sector && sector !== 'All') {
       const secLower = sector.toLowerCase();
@@ -103,7 +99,7 @@ router.get('/', requireAuth, async (req, res, next) => {
       results = results.filter(item => new Date(item.createdAt || 0).getTime() <= endMs);
     }
 
-    return res.json({ success: true, persistent: false, count: results.length, data: results });
+    return res.json({ success: true, persistent: true, storage: 'file', count: results.length, data: results });
   } catch (error) {
     next(error);
   }
@@ -196,13 +192,13 @@ router.post('/', allowAnyUser, upload.array('photos', 4), async (req, res, next)
       createdAt: new Date().toISOString()
     };
 
-    mockIncidents.unshift(newMockIncident);
+    await createStoredIncident(newMockIncident);
 
     broadcastNewIncident(newMockIncident);
 
     return res.status(201).json({
       success: true,
-      message: 'Incident recorded successfully (in-memory mode)',
+      message: 'Incident recorded successfully',
       data: newMockIncident
     });
   } catch (error) {
@@ -244,15 +240,17 @@ router.patch('/:id/status', requireAuth, requireRole('authority', 'admin'), asyn
       return res.json({ success: true, data: incident });
     }
 
-    const incident = mockIncidents.find((item) => item.id === req.params.id);
+    const incident = (await listStoredIncidents()).find((item) => item.id === req.params.id);
     if (!incident) return res.status(404).json({ success: false, message: 'Incident not found.' });
     if (req.user.role === 'authority' && req.user.authority !== 'All Authorities' && incident.authority !== req.user.authority) {
       return res.status(403).json({ success: false, message: 'This report is assigned to another authority.' });
     }
-    if (status !== undefined) incident.status = status;
-    if (severity !== undefined) incident.severity = severity;
-    broadcastIncidentUpdate(incident);
-    return res.json({ success: true, data: incident });
+    const updatedIncident = await updateStoredIncident(req.params.id, {
+      ...(status !== undefined ? { status } : {}),
+      ...(severity !== undefined ? { severity } : {}),
+    });
+    broadcastIncidentUpdate(updatedIncident);
+    return res.json({ success: true, data: updatedIncident });
   } catch (error) {
     next(error);
   }
@@ -284,16 +282,16 @@ router.delete('/:id', requireAuth, requireRole('admin'), async (req, res, next) 
       if (!deleted) {
         return res.status(404).json({ success: false, message: 'Incident not found' });
       }
+      broadcastIncidentDeleted(id);
       return res.json({ success: true, message: 'Incident deleted successfully', id });
     }
 
     // In-memory fallback
-    const index = mockIncidents.findIndex(item => item.id === id);
-    if (index === -1) {
+    const deleted = await deleteStoredIncident(id);
+    if (!deleted) {
       return res.status(404).json({ success: false, message: 'Incident not found' });
     }
-
-    mockIncidents.splice(index, 1);
+    broadcastIncidentDeleted(id);
     return res.json({ success: true, message: 'Incident deleted successfully', id });
   } catch (error) {
     next(error);

@@ -71,7 +71,11 @@ export default function App() {
     fetchAlerts();
   }, [fetchAlerts, user]);
 
-  useIncidentSocket(undefined, handleLiveIncident, handleLiveUpdate);
+  const handleLiveDeletion = useCallback((id: string) => {
+    setAlerts((prev) => prev.filter((alert) => alert.id !== id));
+  }, []);
+
+  useIncidentSocket(undefined, handleLiveIncident, handleLiveUpdate, handleLiveDeletion);
 
   useEffect(() => {
     if (currentView === 'admin' && user?.role !== 'admin') setCurrentView('home');

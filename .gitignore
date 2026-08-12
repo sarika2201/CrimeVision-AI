@@ -4,5 +4,6 @@ dist/
 coverage/
 .DS_Store
 *.log
+server/data/incidents.json
 .env*
 !.env.example

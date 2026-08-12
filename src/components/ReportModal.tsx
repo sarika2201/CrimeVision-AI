@@ -73,29 +73,15 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, onAdd
 
         const postRes = await fetch('/api/incidents', {
           method: 'POST',
+          credentials: 'include',
           body: incidentData,
         });
 
-        if (postRes.ok) {
-          const postJson = await postRes.json();
-          newAlert = postJson.data;
-        } else {
-          throw new Error('Failed to post incident');
-        }
+        const postJson = await postRes.json();
+        if (!postRes.ok || !postJson.success || !postJson.data) throw new Error(postJson.message || 'Failed to save incident');
+        newAlert = postJson.data;
       } catch (postErr) {
-        console.warn('POST /api/incidents fallback to local object:', postErr);
-        newAlert = {
-          id: `alt-${Date.now()}`,
-          title,
-          category: assessedCategory,
-          severity,
-          location: location || 'Current Location',
-          distance: '0.1 mi away',
-          timestamp: 'Just now',
-          description,
-          status: 'Dispatched',
-          sector: 'Active Zone'
-        };
+        throw postErr;
       }
 
       setTimeout(() => {
@@ -104,6 +90,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, onAdd
       }, 1200);
     } catch (err) {
       console.error(err);
+      window.alert(err instanceof Error ? err.message : 'Your report could not be saved. Please try again.');
       setIsSubmitting(false);
     }
   };
