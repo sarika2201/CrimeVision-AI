@@ -30,7 +30,7 @@ JWT_COOKIE_EXPIRE=7
 
 ## Demo accounts
 
-The public citizen demo login is shown on the sign-in screen. It is a shared account for trying the app; do not use it for private reports. Authority and admin accounts remain private and are never shown publicly.
+The public citizen demo login is shown on the sign-in screen. It is a shared account for trying the app; do not use it for private reports. Authority and admin demo credentials are shown only in a Vercel Preview build configured for a separate staging backend and database.
 
 To create the public citizen demo and any optional private authority/admin demo users, run this idempotent command from the repository root:
 
@@ -38,11 +38,11 @@ To create the public citizen demo and any optional private authority/admin demo 
 npm run seed:demo
 ```
 
-The seeder hashes passwords before storage, creates only missing accounts, and preserves any existing account, password, and role. The public citizen demo password is intentionally published in the sign-in screen. To seed private authority/admin accounts too, set `DEMO_AUTHORITY_PASSWORD` and `DEMO_ADMIN_PASSWORD` in the backend environment to unique passwords of at least 10 characters. Existing users are never reset or changed. With MongoDB connected, logins always use the persistent `User` collection.
+The seeder hashes passwords before storage, creates only missing accounts, and preserves any existing account, password, and role. To seed authority/admin staging accounts, set their `DEMO_*_PASSWORD` values, `DEMO_SANDBOX=true`, and `DEMO_DATABASE_NAME` matching the staging database. Existing users are never reset or changed. With MongoDB connected, logins always use the persistent `User` collection.
 
 ## Deploy to Vercel and Render
 
-The frontend is hosted on Vercel and the Express backend on Render. Set `VITE_API_BASE_URL=https://crimevision-ai-k3cl.onrender.com` in Vercel, then redeploy the frontend. Configure `MONGO_URI` and `JWT_SECRET` in the Render backend environment. Run `npm run seed:demo` in the Render service shell after MongoDB is connected. Add the two optional private demo password variables only if you want authority/admin demo users.
+The production frontend uses `https://crimevision-ai-k3cl.onrender.com`. For role demos, create a separate Render staging service connected to a separate MongoDB database whose name includes `staging` or `demo`. On that service set `DEMO_SANDBOX=true`, matching `DEMO_DATABASE_NAME`, `MONGO_URI`, `JWT_SECRET`, and private `DEMO_AUTHORITY_PASSWORD` / `DEMO_ADMIN_PASSWORD` values; run `npm run seed:demo` there. In Vercel, set `VITE_PUBLIC_ROLE_DEMO=true`, `VITE_API_BASE_URL` to the staging Render URL, and matching `VITE_DEMO_AUTHORITY_PASSWORD` / `VITE_DEMO_ADMIN_PASSWORD` values for the **Preview** environment only. Do not set these role credential variables in Production. The frontend fails closed if role demo mode is pointed at the production API URL.
 
 For a Vercel-only deployment, `vercel.json` and `api/index.ts` can serve the Express API as a serverless function. Configure `MONGO_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, and demo password variables in Vercel, then run `npm run seed:demo` in an environment with access to the same MongoDB database.
 

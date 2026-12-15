@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { IncidentAlert } from '../types';
-import { API_BASE_URL } from '../utils/api';
+import { API_BASE_URL, API_CONFIGURATION_ERROR } from '../utils/api';
 
 export const useIncidentSocket = (
   sectorId?: string,
@@ -13,6 +13,8 @@ export const useIncidentSocket = (
   const [isConnected, setIsConnected] = useState(false);
 
   useEffect(() => {
+    if (API_CONFIGURATION_ERROR) return;
+
     // Connect to Socket.io server
     const socket = io(API_BASE_URL || undefined, {
       transports: ['websocket', 'polling'],

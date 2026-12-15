@@ -1,6 +1,11 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { PUBLIC_DEMO_ACCOUNT } from '../../shared/demoAccount.js';
+import { API_CONFIGURATION_ERROR, PUBLIC_ROLE_DEMO_ENABLED } from '../utils/api';
+
+const publicAuthorityPassword = import.meta.env.VITE_DEMO_AUTHORITY_PASSWORD;
+const publicAdminPassword = import.meta.env.VITE_DEMO_ADMIN_PASSWORD;
+const publicRoleCredentialsAvailable = PUBLIC_ROLE_DEMO_ENABLED && publicAuthorityPassword && publicAdminPassword;
 
 export const AuthGate: React.FC<React.PropsWithChildren> = ({ children }) => {
   const { user, loading, login, signup } = useAuth();
@@ -36,6 +41,7 @@ export const AuthGate: React.FC<React.PropsWithChildren> = ({ children }) => {
       <input required type="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email address" className="w-full bg-[#191b23] border border-[#434655] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#b4c5ff]" />
       <input required type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password" className="w-full bg-[#191b23] border border-[#434655] rounded-xl px-3 py-2.5 text-white text-sm focus:outline-none focus:border-[#b4c5ff]" />
       {error && <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">{error}</p>}
+      {API_CONFIGURATION_ERROR && <p role="alert" className="text-xs text-amber-200 bg-amber-500/10 border border-amber-500/30 rounded-lg p-3">{API_CONFIGURATION_ERROR}</p>}
       <button disabled={submitting} className="w-full py-3 rounded-xl bg-[#2563eb] text-white font-headline font-bold disabled:opacity-50">{submitting ? 'Please wait…' : mode === 'login' ? 'Log In' : 'Create Account'}</button>
       <div className="rounded-xl border border-white/10 bg-[#191b23] p-3 text-[11px] text-[#c3c6d7]">
         <p className="mb-2 font-mono-data text-[10px] uppercase tracking-wider text-[#b4c5ff]">Public citizen demo login</p>
@@ -45,6 +51,15 @@ export const AuthGate: React.FC<React.PropsWithChildren> = ({ children }) => {
         </div>
         <p className="mt-2 text-[10px] text-[#8d90a0]">Shared citizen demo account. Do not use for private reports.</p>
       </div>
+      {PUBLIC_ROLE_DEMO_ENABLED && publicRoleCredentialsAvailable && (
+        <div className="rounded-xl border border-amber-400/30 bg-amber-500/5 p-3 text-[11px] text-[#c3c6d7]">
+          <p className="mb-2 font-mono-data text-[10px] uppercase tracking-wider text-amber-200">Staging role demos · test data only</p>
+          <div className="space-y-2">
+            <p><span className="text-white">Authority:</span> authority@crimevision.ai / {publicAuthorityPassword}</p>
+            <p><span className="text-white">Admin:</span> admin@crimevision.ai / {publicAdminPassword}</p>
+          </div>
+        </div>
+      )}
     </form>
   </div>;
 };
