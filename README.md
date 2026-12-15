@@ -1,6 +1,6 @@
 # CrimeVision AI
 
-CrimeVision AI is a smart crime reporting, incident-monitoring, threat-analysis, and safer-route application. It uses a React frontend and an Express API, with MongoDB for persistent data when configured.
+CrimeVision AI is a crime reporting, incident monitoring, threat analysis, and saferoute application. It uses a React frontend, an Express API, and MongoDB for persistent users and incidents.
 
 ## Run locally
 
@@ -12,13 +12,11 @@ copy .env.example .env
 npm run dev
 ```
 
-Open http://localhost:3000.
-
-If `MONGO_URI` is not set, the app starts in demo mode with in-memory data. Data created in this mode is lost when the server restarts.
+Open http://localhost:3000. If `MONGO_URI` is not set, the app uses temporary in-memory data. Data created in this mode is lost when the server restarts.
 
 ## Environment variables
 
-Set these values in `.env` for local development and in your deployment provider's environment-variable settings for production:
+Set these values in a private `.env` file locally or in the appropriate deployment provider's environment settings:
 
 ```text
 MONGO_URI=your_mongodb_connection_string
@@ -28,33 +26,27 @@ JWT_EXPIRE=7d
 JWT_COOKIE_EXPIRE=7
 ```
 
-`MONGO_URI` is needed for persistent users and incidents. `GEMINI_API_KEY` enables Gemini-backed AI features; the app uses fallback demo responses when it is absent.
-
-Never commit `.env` files or real secrets.
+`MONGO_URI` enables persistent users and incidents. `GEMINI_API_KEY` enables Gemini-backed AI features. Never commit `.env` files or real secrets.
 
 ## Demo accounts
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Citizen | `citizen@crimevision.ai` | `password123` |
-| Authority responder | `authority@crimevision.ai` | `password123` |
-| Admin | `admin@crimevision.ai` | `password123` |
+The demo account emails are `citizen@crimevision.ai`, `authority@crimevision.ai`, and `admin@crimevision.ai`. The old shared demo password is retired and is no longer stored in source or shown in the app. Persistent deployments must create these users in MongoDB with private passwords.
 
-## Deploy to Vercel
+Set `DEMO_CITIZEN_PASSWORD`, `DEMO_AUTHORITY_PASSWORD`, and `DEMO_ADMIN_PASSWORD` in the backend environment. Use a unique password of at least 10 characters for each account. Then run this idempotent command from the repository root:
 
-This project includes `vercel.json` and `api/index.ts`, which route `/api/*` requests to the Express backend as a Vercel serverless function.
+```bash
+npm run seed:demo
+```
 
-1. Push this repository to GitHub and import it in Vercel, or deploy from the project folder:
+The seeder hashes passwords before storage, creates only missing demo accounts, and preserves any existing account, password, and role. Existing users with a demo email are never reset or changed. In-memory development demo accounts also require these environment values. With MongoDB connected, logins always use the persistent `User` collection.
 
-   ```bash
-   npx vercel login
-   npx vercel --prod
-   ```
+## Deploy to Vercel and Render
 
-2. In **Vercel → Project → Settings → Environment Variables**, add `MONGO_URI`, `JWT_SECRET`, and `GEMINI_API_KEY`.
-3. Redeploy after adding or changing environment variables.
+The frontend is hosted on Vercel and the Express backend on Render. Set `VITE_API_BASE_URL=https://crimevision-ai-k3cl.onrender.com` in Vercel, then redeploy the frontend. Configure `MONGO_URI`, `JWT_SECRET`, and the three `DEMO_*_PASSWORD` values in the Render backend environment. Run `npm run seed:demo` in the Render service shell after those variables are set and MongoDB is connected.
 
-The application and its API are served from the same Vercel domain, so the frontend can safely call paths such as `/api/auth/login`.
+For a Vercel-only deployment, `vercel.json` and `api/index.ts` can serve the Express API as a serverless function. Configure `MONGO_URI`, `JWT_SECRET`, `GEMINI_API_KEY`, and demo password variables in Vercel, then run `npm run seed:demo` in an environment with access to the same MongoDB database.
+
+Demo passwords are private backend secrets. Never set them as `VITE_*` variables because Vite publishes those values in the frontend bundle.
 
 ## Checks
 

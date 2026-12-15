@@ -37,12 +37,13 @@ export const AuthGate: React.FC<React.PropsWithChildren> = ({ children }) => {
       {error && <p className="text-xs text-red-300 bg-red-500/10 border border-red-500/30 rounded-lg p-3">{error}</p>}
       <button disabled={submitting} className="w-full py-3 rounded-xl bg-[#2563eb] text-white font-headline font-bold disabled:opacity-50">{submitting ? 'Please wait…' : mode === 'login' ? 'Log In' : 'Create Account'}</button>
       <div className="rounded-xl border border-white/10 bg-[#191b23] p-3 text-[11px] text-[#c3c6d7]">
-        <p className="mb-2 font-mono-data text-[10px] uppercase tracking-wider text-[#b4c5ff]">Default demo accounts</p>
+        <p className="mb-2 font-mono-data text-[10px] uppercase tracking-wider text-[#b4c5ff]">Demo account emails</p>
         <div className="space-y-1">
-          <p><span className="text-white">Citizen:</span> citizen@crimevision.ai / password123</p>
-          <p><span className="text-white">Authority Responder:</span> authority@crimevision.ai / password123</p>
-          <p><span className="text-white">Admin:</span> admin@crimevision.ai / password123</p>
+          <p><span className="text-white">Citizen:</span> citizen@crimevision.ai</p>
+          <p><span className="text-white">Authority Responder:</span> authority@crimevision.ai</p>
+          <p><span className="text-white">Admin:</span> admin@crimevision.ai</p>
         </div>
+        <p className="mt-2 text-[10px] text-[#8d90a0]">An administrator must provision demo accounts for this deployment.</p>
       </div>
     </form>
   </div>;

@@ -14,15 +14,26 @@ const sessionCookieOptions = {
   secure: process.env.NODE_ENV === 'production',
 };
 
-// Development-only fallback accounts keep the app demoable without MongoDB.
-const mockUsers = [
-  { id: 'mock-citizen-1', name: 'Citizen Jane Doe', email: 'citizen@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'citizen' },
-  { id: 'mock-authority-1', name: 'Authority Response Coordinator', email: 'authority@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'authority', authority: 'All Authorities', jurisdiction: 'Central Metropolitan Sector' },
-  { id: 'mock-community-1', name: 'Community Response Team', email: 'community@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'authority', authority: 'Community Safety Team', jurisdiction: 'Central Metropolitan Sector' },
-  { id: 'mock-traffic-1', name: 'Traffic Response Team', email: 'traffic@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'authority', authority: 'Traffic Department', jurisdiction: 'Central Metropolitan Sector' },
-  { id: 'mock-fire-1', name: 'Fire Response Team', email: 'fire@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'authority', authority: 'Fire Department', jurisdiction: 'Central Metropolitan Sector' },
-  { id: 'mock-admin-1', name: 'Admin Alex Morgan', email: 'admin@crimevision.ai', passwordHash: bcrypt.hashSync('password123', 10), role: 'admin', jurisdiction: 'Central Metropolitan Sector' },
-];
+// Optional development-only fallback users get passwords from private environment values.
+// Persistent deployments must provision demo accounts in MongoDB with the seed script.
+const mockUsers = process.env.NODE_ENV === 'production' ? [] : [
+  {
+    id: 'mock-citizen-1', name: 'Citizen Jane Doe', email: 'citizen@crimevision.ai',
+    password: process.env.DEMO_CITIZEN_PASSWORD, role: 'citizen',
+  },
+  {
+    id: 'mock-authority-1', name: 'Authority Response Coordinator', email: 'authority@crimevision.ai',
+    password: process.env.DEMO_AUTHORITY_PASSWORD, role: 'authority', authority: 'All Authorities',
+    jurisdiction: 'Central Metropolitan Sector',
+  },
+  {
+    id: 'mock-admin-1', name: 'Admin Alex Morgan', email: 'admin@crimevision.ai',
+    password: process.env.DEMO_ADMIN_PASSWORD, role: 'admin', jurisdiction: 'Central Metropolitan Sector',
+  },
+].filter((user) => user.password).map(({ password, ...user }) => ({
+  ...user,
+  passwordHash: bcrypt.hashSync(password, 10),
+}));
 
 const sanitizeUser = (user) => ({
   id: (user.id || user._id).toString(),
