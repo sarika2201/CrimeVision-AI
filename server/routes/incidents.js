@@ -75,7 +75,7 @@ router.get('/', requireAuth, async (req, res, next) => {
       }
 
       const incidents = await Incident.find(query).sort({ createdAt: -1 });
-      return res.json({ success: true, persistent: true, count: incidents.length, data: incidents });
+      return res.json({ success: true, persistent: true, databaseConnected: true, count: incidents.length, data: incidents });
     }
 
     let results = await listStoredIncidents();
@@ -99,7 +99,7 @@ router.get('/', requireAuth, async (req, res, next) => {
       results = results.filter(item => new Date(item.createdAt || 0).getTime() <= endMs);
     }
 
-    return res.json({ success: true, persistent: true, storage: 'file', count: results.length, data: results });
+    return res.json({ success: true, persistent: false, databaseConnected: false, storage: 'file', count: results.length, data: results });
   } catch (error) {
     next(error);
   }
@@ -214,15 +214,18 @@ router.patch('/:id/status', requireAuth, requireRole('authority', 'admin'), asyn
   try {
     const allowedStatuses = ['Dispatched', 'Investigating', 'Resolved', 'Monitoring'];
     const allowedSeverities = ['Critical', 'High', 'Moderate', 'Low'];
-    const { status, severity } = req.body;
+    const { status, severity, verified } = req.body;
     if (status !== undefined && !allowedStatuses.includes(status)) {
       return res.status(400).json({ success: false, message: 'Choose a valid incident status.' });
     }
     if (severity !== undefined && !allowedSeverities.includes(severity)) {
       return res.status(400).json({ success: false, message: 'Choose a valid report priority.' });
     }
-    if (status === undefined && severity === undefined) {
-      return res.status(400).json({ success: false, message: 'Provide a status or priority to update.' });
+    if (verified !== undefined && typeof verified !== 'boolean') {
+      return res.status(400).json({ success: false, message: 'Verified flag must be a boolean.' });
+    }
+    if (status === undefined && severity === undefined && verified === undefined) {
+      return res.status(400).json({ success: false, message: 'Provide a status, priority, or verification update.' });
     }
 
     if (isDbConnected()) {
@@ -235,6 +238,11 @@ router.patch('/:id/status', requireAuth, requireRole('authority', 'admin'), asyn
       }
       if (status !== undefined) incident.status = status;
       if (severity !== undefined) incident.severity = severity;
+      if (verified !== undefined) {
+        incident.verified = verified;
+      } else if (status === 'Investigating' || status === 'Resolved') {
+        incident.verified = true;
+      }
       await incident.save();
       broadcastIncidentUpdate(incident);
       return res.json({ success: true, data: incident });
@@ -245,9 +253,16 @@ router.patch('/:id/status', requireAuth, requireRole('authority', 'admin'), asyn
     if (req.user.role === 'authority' && req.user.authority !== 'All Authorities' && incident.authority !== req.user.authority) {
       return res.status(403).json({ success: false, message: 'This report is assigned to another authority.' });
     }
+    const nextVerified =
+      verified !== undefined
+        ? verified
+        : status === 'Investigating' || status === 'Resolved'
+        ? true
+        : undefined;
     const updatedIncident = await updateStoredIncident(req.params.id, {
       ...(status !== undefined ? { status } : {}),
       ...(severity !== undefined ? { severity } : {}),
+      ...(nextVerified !== undefined ? { verified: nextVerified } : {}),
     });
     broadcastIncidentUpdate(updatedIncident);
     return res.json({ success: true, data: updatedIncident });

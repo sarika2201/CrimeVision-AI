@@ -2,7 +2,11 @@ import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
-const dataDirectory = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../data');
+const currentDir = path.dirname(fileURLToPath(import.meta.url));
+const dataDirectory =
+  path.basename(currentDir) === 'dist'
+    ? path.resolve(currentDir, '../server/data')
+    : path.resolve(currentDir, '../data');
 const dataFile = path.join(dataDirectory, 'incidents.json');
 
 const readIncidents = async () => {

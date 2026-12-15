@@ -4,8 +4,8 @@ import { createPortal } from 'react-dom';
 import { MapContainer, Marker, Popup, Circle, useMap } from 'react-leaflet';
 import { MapTileLayer } from '../components/MapTileLayer';
 import L from 'leaflet';
-import { ViewMode, IncidentAlert, ThreatPrediction, User } from '../types';
-import { INITIAL_SAFETY_INDEX, INITIAL_THREAT_PREDICTION, INITIAL_ALERTS } from '../data/mockData';
+import { ViewMode, IncidentAlert, User } from '../types';
+import { INITIAL_SAFETY_INDEX } from '../data/mockData';
 import { useIncidentSocket } from '../hooks/useIncidentSocket';
 import { useLiveLocation } from '../hooks/useLiveLocation';
 import { haversineDistanceMi, haversineDistanceKm, formatDistanceMi } from '../utils/geo';
@@ -184,70 +184,46 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
   };
 
-  // ── 3. AI Prediction — auto-fires on mount, district change, manual press ──
-  const [prediction, setPrediction]     = useState<ThreatPrediction>(INITIAL_THREAT_PREDICTION);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [lastUpdated, setLastUpdated]   = useState('');
+  // ── 3. Incident statistics from GET /api/incidents (MongoDB) ──────────────
+  const [allIncidents, setAllIncidents] = useState<IncidentAlert[]>(() => alerts);
+  const [dbIncidents, setDbIncidents] = useState<IncidentAlert[]>([]);
+  const [incidentsLoading, setIncidentsLoading] = useState(true);
+  const [incidentsError, setIncidentsError] = useState<string | null>(null);
+  const [databaseConnected, setDatabaseConnected] = useState<boolean | null>(null);
+  const [lastUpdated, setLastUpdated] = useState('');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
-
-    const run = async () => {
-      setIsRefreshing(true);
+    const fetchIncidents = async () => {
+      setIncidentsLoading(true);
+      setIncidentsError(null);
       try {
-        const res = await fetch('/api/predict', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            district: activeDistrict,
-            lat: coords[0],
-            lng: coords[1],
-            timeframe: 'Next 24 Hours',
-          }),
-        });
-        const data = await res.json();
-        if (!cancelled && data?.overallThreatScore != null) {
-          setPrediction(data);
+        const res = await fetch('/api/incidents', { credentials: 'include' });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.success || !Array.isArray(json.data)) {
+          throw new Error(json?.message || `Failed to load incidents (${res.status})`);
+        }
+        if (!cancelled) {
+          const isMongoConnected = json.databaseConnected === true;
+          setDatabaseConnected(isMongoConnected);
+          setAllIncidents(json.data);
+          setDbIncidents(isMongoConnected ? json.data : []);
           setLastUpdated(
             new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
           );
         }
       } catch (err) {
-        if (!cancelled) console.error('Prediction fetch failed:', err);
+        if (!cancelled) {
+          setIncidentsError(err instanceof Error ? err.message : 'Unable to fetch incident statistics.');
+        }
       } finally {
-        if (!cancelled) setIsRefreshing(false);
+        if (!cancelled) setIncidentsLoading(false);
       }
     };
-
-    run();
-    const intervalId = setInterval(run, 30_000);
-    return () => {
-      cancelled = true;
-      clearInterval(intervalId);
-    };
-  }, [activeDistrict, coords[0], coords[1], refreshTrigger]);
-
-  // ── 4. Incident polling (30 s) ─────────────────────────────────────────────
-  const [allIncidents, setAllIncidents] = useState<IncidentAlert[]>(() => alerts);
-
-  useEffect(() => {
-    let cancelled = false;
-    const poll = async () => {
-      try {
-        const res = await fetch('/api/incidents');
-        if (res.ok && !cancelled) {
-          const json = await res.json();
-          if (json.success && Array.isArray(json.data)) {
-            setAllIncidents(json.data);
-          }
-        }
-      } catch { /* silent */ }
-    };
-    poll();
-    const id = setInterval(poll, 30_000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, []);
+    fetchIncidents();
+    return () => { cancelled = true; };
+  }, [refreshTrigger]);
 
   // ── 5. Socket real-time push ───────────────────────────────────────────────
   const [liveIncidents, setLiveIncidents] = useState<IncidentAlert[]>([]);
@@ -327,8 +303,97 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           haversineDistanceMi(coords, [b.lat!, b.lng!])
       )[0];
     }
-    return combinedAlerts[0] ?? INITIAL_ALERTS[0];
+    return combinedAlerts[0];
   }, [combinedAlerts, coords]);
+
+  // ── 7b. Real incident statistics computed from MongoDB records ───────────
+  const incidentStats = useMemo(() => {
+    const total = dbIncidents.length;
+    const verifiedCount = dbIncidents.filter((inc) => inc.verified === true).length;
+    const unverifiedCount = total - verifiedCount;
+
+    const activeIncidents = dbIncidents.filter((inc) => inc.status !== 'Resolved');
+    const resolvedCount = total - activeIncidents.length;
+
+    const severityOrder: IncidentAlert['severity'][] = ['Critical', 'High', 'Moderate', 'Low'];
+    const severityCounts: Record<IncidentAlert['severity'], number> = {
+      Critical: 0,
+      High: 0,
+      Moderate: 0,
+      Low: 0,
+    };
+    const categoryCounts = new Map<string, number>();
+
+    const hourSlotLabels = ['12A', '3A', '6A', '9A', '12P', '3P', '6P', '9P'];
+    const hourSlotCounts = new Array<number>(8).fill(0);
+    let timestampedCount = 0;
+
+    for (const inc of dbIncidents) {
+      if (inc.severity in severityCounts) {
+        severityCounts[inc.severity] += 1;
+      }
+      categoryCounts.set(inc.category, (categoryCounts.get(inc.category) ?? 0) + 1);
+
+      if (inc.createdAt) {
+        const parsedDate = new Date(inc.createdAt);
+        if (!Number.isNaN(parsedDate.getTime())) {
+          timestampedCount += 1;
+          const slotIndex = Math.floor(parsedDate.getHours() / 3);
+          hourSlotCounts[slotIndex] += 1;
+        }
+      }
+    }
+
+    const highestSeverity =
+      severityOrder.find((sev) =>
+        activeIncidents.some((inc) => inc.severity === sev)
+      ) ??
+      severityOrder.find((sev) => severityCounts[sev] > 0) ??
+      'None';
+
+    const categoryColors = ['bg-red-500', 'bg-blue-400', 'bg-amber-400', 'bg-emerald-400', 'bg-slate-400'];
+    const categories = Array.from(categoryCounts.entries())
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([type, count], idx) => ({
+        type,
+        count,
+        percentage: total > 0 ? Math.round((count / total) * 100) : 0,
+        colorClass: categoryColors[idx % categoryColors.length],
+      }));
+
+    const maxHourCount = Math.max(...hourSlotCounts, 0);
+    const hourlyActivity = hourSlotLabels.map((hour, idx) => {
+      const count = hourSlotCounts[idx];
+      return {
+        hour,
+        count,
+        level: maxHourCount > 0 ? Math.round((count / maxHourCount) * 100) : 0,
+        isPeak: maxHourCount > 0 && count === maxHourCount,
+      };
+    });
+
+    const priorityActive = [...activeIncidents]
+      .sort(
+        (a, b) =>
+          severityOrder.indexOf(a.severity) - severityOrder.indexOf(b.severity)
+      )
+      .slice(0, 4);
+
+    return {
+      total,
+      verifiedCount,
+      unverifiedCount,
+      activeCount: activeIncidents.length,
+      resolvedCount,
+      severityCounts,
+      highestSeverity,
+      categories,
+      hourlyActivity,
+      hasTimestamps: timestampedCount > 0,
+      priorityActive,
+    };
+  }, [dbIncidents]);
 
   const isOfficer = user?.role === 'admin';
 
@@ -364,8 +429,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             )}
           </div>
           <p className="font-body text-xs text-[#c3c6d7] mt-1">
-            {lastUpdated ? `Prediction updated: ${lastUpdated}` : 'Loading prediction…'} · District:{' '}
-            <span className="text-[#b4c5ff]">{activeDistrict}</span>
+            {incidentsLoading
+              ? 'Loading incident statistics…'
+              : lastUpdated
+              ? `Incidents synced: ${lastUpdated}`
+              : 'Incident statistics'}{' '}
+            · District: <span className="text-[#b4c5ff]">{activeDistrict}</span>
           </p>
         </div>
 
@@ -602,146 +671,245 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      {/* ── AI Intelligence Panel ── */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6 pt-2">
-
-        {/* Overall Threat Level */}
-        <div className="md:col-span-4 glass-panel rounded-2xl p-6 flex flex-col justify-between border border-white/10 relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-32 h-32 bg-[#b4c5ff]/10 rounded-full blur-2xl -mr-10 -mt-10" />
+      {/* ── Real MongoDB Incident Statistics Panel ── */}
+      {incidentsLoading && dbIncidents.length === 0 ? (
+        <div className="glass-panel rounded-2xl p-6 border border-white/10 text-center">
+          <p className="font-mono-data text-xs text-[#c3c6d7]">
+            Loading incident statistics from database…
+          </p>
+        </div>
+      ) : incidentsError ? (
+        <div className="glass-panel rounded-2xl p-6 border border-red-500/30 bg-red-500/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
-            <div className="flex justify-between items-start mb-2">
-              <h2 className="font-mono-data text-xs text-[#c3c6d7] flex items-center gap-2">
-                <span className="material-symbols-outlined text-lg text-[#b4c5ff]">radar</span>
-                Overall Threat Level
-              </h2>
-              <button
-                onClick={() => setRefreshTrigger((t) => t + 1)}
-                disabled={isRefreshing}
-                className="text-[#b4c5ff] hover:text-white transition-colors"
-                title="Refresh AI Prediction"
-              >
-                <span className={`material-symbols-outlined text-sm ${isRefreshing ? 'animate-spin' : ''}`}>
-                  sync
+            <h3 className="font-headline font-bold text-[#ffb4ab] text-base">
+              Unable to load incident statistics
+            </h3>
+            <p className="font-body text-xs text-[#c3c6d7] mt-1">{incidentsError}</p>
+          </div>
+          <button
+            onClick={() => setRefreshTrigger((t) => t + 1)}
+            className="bg-[#2563eb] hover:bg-blue-600 text-white font-mono-data text-xs px-4 py-2 rounded-lg transition-colors"
+          >
+            Retry
+          </button>
+        </div>
+      ) : databaseConnected === false ? (
+        <div className="glass-panel rounded-2xl p-6 border border-amber-500/30 bg-amber-500/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div>
+            <h3 className="font-headline font-bold text-amber-300 text-base flex items-center gap-2">
+              <span className="material-symbols-outlined text-lg">database</span>
+              MongoDB Unavailable
+            </h3>
+            <p className="font-body text-xs text-[#c3c6d7] mt-1">
+              Database connection is currently unavailable. Configure <code className="font-mono-data text-amber-200">MONGO_URI</code> to display verified incident statistics from MongoDB.
+            </p>
+          </div>
+          <button
+            onClick={() => setRefreshTrigger((t) => t + 1)}
+            className="bg-[#282a32] hover:bg-[#32343d] border border-white/10 text-[#e1e2ed] font-mono-data text-xs px-4 py-2 rounded-lg transition-colors"
+          >
+            Check Again
+          </button>
+        </div>
+      ) : incidentStats.total === 0 ? (
+        <div className="glass-panel rounded-2xl p-6 border border-white/10 text-center">
+          <h3 className="font-headline font-bold text-[#e1e2ed] text-base">No Recorded Incidents</h3>
+          <p className="font-body text-xs text-[#8d90a0] mt-1">
+            No crime incident records are currently stored in MongoDB.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 pt-2">
+
+          {/* Incident Overview (real DB counts + stored severity + verified/unverified) */}
+          <div className="md:col-span-4 glass-panel rounded-2xl p-6 flex flex-col justify-between border border-white/10 relative overflow-hidden">
+            <div className="absolute top-0 right-0 w-32 h-32 bg-[#b4c5ff]/10 rounded-full blur-2xl -mr-10 -mt-10" />
+            <div>
+              <div className="flex justify-between items-start mb-2">
+                <h2 className="font-mono-data text-xs text-[#c3c6d7] flex items-center gap-2">
+                  <span className="material-symbols-outlined text-lg text-[#b4c5ff]">analytics</span>
+                  Incident Overview
+                </h2>
+                <button
+                  onClick={() => setRefreshTrigger((t) => t + 1)}
+                  disabled={incidentsLoading}
+                  className="text-[#b4c5ff] hover:text-white transition-colors"
+                  title="Refresh Incident Statistics"
+                >
+                  <span className={`material-symbols-outlined text-sm ${incidentsLoading ? 'animate-spin' : ''}`}>
+                    sync
+                  </span>
+                </button>
+              </div>
+
+              <div className="flex items-baseline gap-3 mt-2">
+                <span className="font-headline text-5xl font-extrabold text-[#e1e2ed]">
+                  {incidentStats.total}
                 </span>
-              </button>
+                <span className="font-body text-xs text-[#c3c6d7]">
+                  Total Recorded ({incidentStats.activeCount} Active · {incidentStats.resolvedCount} Resolved)
+                </span>
+              </div>
+
+              <div className="flex flex-wrap gap-2 mt-4">
+                <span className="font-mono-data text-[10px] px-2.5 py-1 rounded border bg-emerald-500/15 text-emerald-300 border-emerald-500/30">
+                  Verified: {incidentStats.verifiedCount}
+                </span>
+                <span className="font-mono-data text-[10px] px-2.5 py-1 rounded border bg-amber-500/15 text-amber-300 border-amber-500/30">
+                  Unverified: {incidentStats.unverifiedCount}
+                </span>
+              </div>
             </div>
 
-            <div className="flex items-baseline gap-2 mt-2">
-              <span className="font-headline text-5xl font-extrabold text-[#ffb4ab]">
-                {prediction.overallThreatScore}%
-              </span>
-              <span className="font-body text-xs text-[#c3c6d7]">
-                {prediction.confidenceLevel}% Confidence
-              </span>
+            <div className="mt-6 border-t border-white/10 pt-4">
+              <div className="flex justify-between items-center font-mono-data text-xs mb-2">
+                <span className="text-[#c3c6d7]">Highest Active Severity:</span>
+                <span className="text-[#ffb4ab] font-bold uppercase">
+                  {incidentStats.highestSeverity}
+                </span>
+              </div>
+              <div className="grid grid-cols-4 gap-2 text-center font-mono-data text-[10px] mt-3">
+                <div className="bg-[#191b23] rounded p-1.5 border border-white/5">
+                  <div className="text-red-400 font-bold">{incidentStats.severityCounts.Critical}</div>
+                  <div className="text-[#8d90a0]">Critical</div>
+                </div>
+                <div className="bg-[#191b23] rounded p-1.5 border border-white/5">
+                  <div className="text-orange-400 font-bold">{incidentStats.severityCounts.High}</div>
+                  <div className="text-[#8d90a0]">High</div>
+                </div>
+                <div className="bg-[#191b23] rounded p-1.5 border border-white/5">
+                  <div className="text-yellow-400 font-bold">{incidentStats.severityCounts.Moderate}</div>
+                  <div className="text-[#8d90a0]">Moderate</div>
+                </div>
+                <div className="bg-[#191b23] rounded p-1.5 border border-white/5">
+                  <div className="text-emerald-400 font-bold">{incidentStats.severityCounts.Low}</div>
+                  <div className="text-[#8d90a0]">Low</div>
+                </div>
+              </div>
+              {lastUpdated && (
+                <p className="font-mono-data text-[10px] text-[#8d90a0] mt-3">
+                  Source: MongoDB · Last synced: {lastUpdated}
+                </p>
+              )}
             </div>
           </div>
 
-          <div className="mt-6 border-t border-white/10 pt-4">
-            <div className="flex justify-between items-center font-mono-data text-xs mb-2">
-              <span className="text-[#c3c6d7]">Status:</span>
-              <span className="text-[#ffb4ab] flex items-center gap-1 font-bold">
-                <span className="w-2 h-2 rounded-full bg-[#ffb4ab] animate-pulse" />
-                {prediction.status}
+          {/* Reported Categories + Recorded Hourly Activity */}
+          <div className="md:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-6">
+
+            <div className="glass-panel rounded-2xl p-5 border border-white/10 flex flex-col">
+              <h3 className="font-mono-data text-xs text-[#c3c6d7] uppercase tracking-wider mb-4 border-b border-white/10 pb-2">
+                Reported Crime Categories
+              </h3>
+              <div className="flex-1 flex flex-col justify-center gap-4">
+                {incidentStats.categories.map((cat) => (
+                  <div key={cat.type}>
+                    <div className="flex justify-between font-mono-data text-xs text-[#e1e2ed] mb-1">
+                      <span>{cat.type}</span>
+                      <span className="font-bold">
+                        {cat.count} ({cat.percentage}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-2 bg-[#32343d] rounded-full overflow-hidden">
+                      <div
+                        className={`h-full ${cat.colorClass} rounded-full transition-all duration-700`}
+                        style={{ width: `${cat.percentage}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="glass-panel rounded-2xl p-5 border border-white/10 flex flex-col">
+              <h3 className="font-mono-data text-xs text-[#c3c6d7] uppercase tracking-wider mb-4 border-b border-white/10 pb-2">
+                Recorded Incident Hours
+              </h3>
+              {!incidentStats.hasTimestamps ? (
+                <div className="flex-1 flex items-center justify-center text-center">
+                  <p className="font-body text-xs text-[#8d90a0]">
+                    No incident timestamps available to compute hourly distribution.
+                  </p>
+                </div>
+              ) : (
+                <div className="flex-1 relative flex items-end pt-4 pb-6 px-1 gap-1.5">
+                  <div className="absolute bottom-6 left-0 w-full border-t border-dashed border-[#434655]/40" />
+                  {incidentStats.hourlyActivity.map((slot) => (
+                    <div key={slot.hour} className="flex-1 flex flex-col items-center h-full justify-end">
+                      <span className="font-mono-data text-[9px] text-[#8d90a0] mb-1">
+                        {slot.count > 0 ? slot.count : ''}
+                      </span>
+                      <div
+                        className={`w-full rounded-t transition-all duration-700 ${
+                          slot.isPeak
+                            ? 'bg-[#b4c5ff] shadow-[0_0_10px_rgba(180,197,255,0.5)]'
+                            : 'bg-[#32343d]'
+                        }`}
+                        style={{ height: `${Math.max(slot.level, slot.count > 0 ? 12 : 4)}%` }}
+                      />
+                      <span className={`font-mono-data text-[10px] mt-1 ${slot.isPeak ? 'text-[#b4c5ff] font-bold' : 'text-[#8d90a0]'}`}>
+                        {slot.hour}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Active Incidents from MongoDB */}
+          <div className="md:col-span-12 mt-2">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="font-headline text-lg font-bold text-[#e1e2ed] flex items-center gap-2">
+                <span className="material-symbols-outlined text-[#b4c5ff]">assignment_late</span>
+                Active Incident Reports
+              </h3>
+              <span className="font-mono-data text-xs text-[#b4c5ff] bg-[#b4c5ff]/10 px-2.5 py-1 rounded">
+                MONGODB LIVE DATA
               </span>
             </div>
-            <p className="font-body text-xs text-[#c3c6d7] leading-relaxed">{prediction.summary}</p>
-
-            {lastUpdated && (
-              <p className="font-mono-data text-[10px] text-[#8d90a0] mt-3 flex items-center gap-1.5">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#8d90a0] animate-pulse" />
-                Auto-refresh · 30 s · Last: {lastUpdated}
-              </p>
+            {incidentStats.priorityActive.length === 0 ? (
+              <div className="bg-[#191b23] rounded-xl border border-white/10 p-5 text-xs text-[#8d90a0] font-body">
+                All recorded incidents are currently marked as Resolved.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {incidentStats.priorityActive.map((inc) => (
+                  <div
+                    key={inc.id}
+                    className="bg-[#191b23] rounded-r-xl border-l-[3px] border-l-[#b4c5ff] p-5 relative shadow-sm hover:border-l-blue-400 transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-2 mb-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono-data text-[10px] px-2 py-0.5 rounded bg-white/5 text-[#e1e2ed] border border-white/10">
+                          {inc.severity}
+                        </span>
+                        <span
+                          className={`font-mono-data text-[10px] px-2 py-0.5 rounded border ${
+                            inc.verified
+                              ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                              : 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                          }`}
+                        >
+                          {inc.verified ? 'Verified' : 'Unverified'}
+                        </span>
+                      </div>
+                      <span className="font-mono-data text-[10px] text-[#b4c5ff]/90 tracking-widest uppercase">
+                        {inc.status}
+                      </span>
+                    </div>
+                    <h4 className="font-headline font-semibold text-[#e1e2ed] text-base mb-1">{inc.title}</h4>
+                    <p className="font-body text-xs text-[#c3c6d7] leading-relaxed">{inc.description}</p>
+                    <span className="inline-block mt-2 font-mono-data text-[10px] text-[#8d90a0]">
+                      {inc.location}{inc.sector ? ` · ${inc.sector}` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
         </div>
-
-        {/* Crime Types + Peak Hours */}
-        <div className="md:col-span-8 grid grid-cols-1 md:grid-cols-2 gap-6">
-
-          <div className="glass-panel rounded-2xl p-5 border border-white/10 flex flex-col">
-            <h3 className="font-mono-data text-xs text-[#c3c6d7] uppercase tracking-wider mb-4 border-b border-white/10 pb-2">
-              Likeliest Crime Type
-            </h3>
-            <div className="flex-1 flex flex-col justify-center gap-4">
-              {prediction.likeliestCrimeTypes.map((crime, i) => (
-                <div key={i}>
-                  <div className="flex justify-between font-mono-data text-xs text-[#e1e2ed] mb-1">
-                    <span>{crime.type}</span>
-                    <span className="font-bold">{crime.percentage}%</span>
-                  </div>
-                  <div className="w-full h-2 bg-[#32343d] rounded-full overflow-hidden">
-                    <div
-                      className={`h-full ${crime.colorClass} rounded-full transition-all duration-700`}
-                      style={{ width: `${crime.percentage}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="glass-panel rounded-2xl p-5 border border-white/10 flex flex-col">
-            <h3 className="font-mono-data text-xs text-[#c3c6d7] uppercase tracking-wider mb-4 border-b border-white/10 pb-2">
-              Peak Incident Hours
-            </h3>
-            <div className="flex-1 relative flex items-end pt-4 pb-6 px-1 gap-1.5">
-              <div className="absolute bottom-6 left-0 w-full border-t border-dashed border-[#434655]/40" />
-              {prediction.peakHours.map((ph, idx) => (
-                <div key={idx} className="flex-1 flex flex-col items-center h-full justify-end">
-                  <div
-                    className={`w-full rounded-t transition-all duration-700 ${
-                      ph.isPeak
-                        ? 'bg-[#ffb4ab] shadow-[0_0_10px_rgba(255,180,171,0.6)]'
-                        : 'bg-[#32343d]'
-                    }`}
-                    style={{ height: `${ph.level}%` }}
-                  />
-                  <span className={`font-mono-data text-[10px] mt-1 ${ph.isPeak ? 'text-[#ffb4ab] font-bold' : 'text-[#8d90a0]'}`}>
-                    {ph.hour}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Actionable Intelligence */}
-        <div className="md:col-span-12 mt-2">
-          <div className="flex justify-between items-center mb-4">
-            <h3 className="font-headline text-lg font-bold text-[#e1e2ed] flex items-center gap-2">
-              <span className="material-symbols-outlined text-[#b4c5ff]">psychology</span>
-              Actionable Intelligence
-            </h3>
-            <span className="font-mono-data text-xs text-[#b4c5ff] bg-[#b4c5ff]/10 px-2.5 py-1 rounded">
-              AI-ANALYSIS
-            </span>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {prediction.actionableIntelligence.map((act) => (
-              <div
-                key={act.id}
-                className="bg-[#191b23] rounded-r-xl border-l-[3px] border-l-[#b4c5ff] p-5 relative shadow-sm hover:border-l-blue-400 transition-all"
-              >
-                <span className="absolute top-3 right-4 font-mono-data text-[10px] text-[#b4c5ff]/80 tracking-widest uppercase">
-                  {act.impactScore}
-                </span>
-                <div className="flex items-start gap-3">
-                  <span className="material-symbols-outlined text-[#b4c5ff] text-2xl mt-0.5">
-                    {act.type === 'patrol' ? 'local_police' : 'videocam'}
-                  </span>
-                  <div>
-                    <h4 className="font-headline font-semibold text-[#e1e2ed] text-base mb-1">{act.title}</h4>
-                    <p className="font-body text-xs text-[#c3c6d7] leading-relaxed">{act.description}</p>
-                    <span className="inline-block mt-2 font-mono-data text-[10px] text-[#8d90a0]">
-                      Target Sector: {act.sector}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
+      )}
     </div>
   );
 };

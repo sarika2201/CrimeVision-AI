@@ -1,4 +1,4 @@
-import { IncidentAlert, RouteOption, ThreatPrediction, SafetyIndex } from '../types';
+import { IncidentAlert, RouteOption, SafetyIndex } from '../types';
 
 export const ASSET_IMAGES = {
   logo: "https://lh3.googleusercontent.com/aida-public/AB6AXuBpjkFp9-B9pHhk4qS9Uuy_Ht4v_6_yVQeYhPb24QuopE5hbsLrGROWT4INHmeP25uMvvR4x4qDvK-WnJMl38sbNBeXd9VGxy3Lc_RzgzyLNoMgrUWv9R-Z807xAG9TBVpkwvZCh1BVRHWz7Ksw_FX9qTq4zHFKmpsBXGYvTkjhNOAPIpGfsagn08B_MnuM9EotfOhjuKBNE1nqQB-7T5HHsgbpcoUl8LAUDkOQm54FxhMqye_SpvhUgg",
@@ -75,46 +75,6 @@ export const INITIAL_ALERTS: IncidentAlert[] = [
   }
 ];
 
-
-export const INITIAL_THREAT_PREDICTION: ThreatPrediction = {
-  district: 'Downtown District',
-  overallThreatScore: 94,
-  confidenceLevel: 94,
-  status: 'CRITICAL',
-  summary: 'AI models indicate an imminent spike in localized disturbances based on intersecting temporal and spatial data vectors. High concentration expected around 2A-4A.',
-  likeliestCrimeTypes: [
-    { type: 'Vandalism', percentage: 65, colorClass: 'bg-red-500' },
-    { type: 'Theft', percentage: 22, colorClass: 'bg-blue-400' },
-    { type: 'Assault', percentage: 13, colorClass: 'bg-slate-400' }
-  ],
-  peakHours: [
-    { hour: '12A', level: 20 },
-    { hour: '1A', level: 30 },
-    { hour: '2A', level: 80, isPeak: true },
-    { hour: '3A', level: 95, isPeak: true },
-    { hour: '4A', level: 60, isPeak: true },
-    { hour: '5A', level: 25 },
-    { hour: '6A', level: 15 }
-  ],
-  actionableIntelligence: [
-    {
-      id: 'act-1',
-      type: 'patrol',
-      title: 'Increase Tactical Patrols',
-      description: 'Deploy additional mobile units to sectors Alpha and Gamma between 01:00 and 04:30. Likelihood of interception increases by 42%.',
-      impactScore: '+42% Intercept',
-      sector: 'Sectors Alpha & Gamma'
-    },
-    {
-      id: 'act-2',
-      type: 'infrastructure',
-      title: 'Infrastructure Recommendation',
-      description: 'Blindspot identified at 4th & Main. Immediate temporary CCTV installation required to monitor emerging congregation patterns.',
-      impactScore: 'High Priority',
-      sector: '4th & Main Street'
-    }
-  ]
-};
 
 export const INITIAL_ROUTES: RouteOption[] = [
   {

@@ -41,6 +41,10 @@ const incidentSchema = new mongoose.Schema(
       enum: ['Dispatched', 'Investigating', 'Resolved', 'Monitoring'],
       default: 'Dispatched',
     },
+    verified: {
+      type: Boolean,
+      default: false,
+    },
     lat: {
       type: Number,
     },

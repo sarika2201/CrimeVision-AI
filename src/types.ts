@@ -19,6 +19,8 @@ export interface IncidentAlert {
   timestamp: string;
   description: string;
   status: 'Dispatched' | 'Investigating' | 'Resolved' | 'Monitoring';
+  verified?: boolean;
+  createdAt?: string;
   lat?: number;
   lng?: number;
   sector?: string;
@@ -39,24 +41,6 @@ export interface RouteOption {
   pathCoords: { x: number; y: number }[];
   /** Real-world Leaflet coordinates [[lat, lng], ...] */
   latLngCoords?: [number, number][];
-}
-
-export interface ThreatPrediction {
-  district: string;
-  overallThreatScore: number; // e.g. 94%
-  confidenceLevel: number;
-  status: 'CRITICAL' | 'ELEVATED' | 'NORMAL' | 'LOW';
-  summary: string;
-  likeliestCrimeTypes: { type: string; percentage: number; colorClass: string }[];
-  peakHours: { hour: string; level: number; isPeak?: boolean }[];
-  actionableIntelligence: {
-    id: string;
-    type: 'patrol' | 'infrastructure' | 'community' | 'curfew';
-    title: string;
-    description: string;
-    impactScore: string;
-    sector: string;
-  }[];
 }
 
 export interface SafetyIndex {
