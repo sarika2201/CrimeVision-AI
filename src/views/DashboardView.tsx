@@ -1,7 +1,8 @@
 import 'leaflet/dist/leaflet.css';
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from 'react-leaflet';
+import { MapContainer, Marker, Popup, Circle, useMap } from 'react-leaflet';
+import { MapTileLayer } from '../components/MapTileLayer';
 import L from 'leaflet';
 import { ViewMode, IncidentAlert, ThreatPrediction, User } from '../types';
 import { INITIAL_SAFETY_INDEX, INITIAL_THREAT_PREDICTION, INITIAL_ALERTS } from '../data/mockData';
@@ -443,10 +444,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             >
               <DashboardMapController center={coords} />
 
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-              />
+              <MapTileLayer />
 
               {/* You are here */}
               <Marker position={coords} icon={youAreHereIcon}>

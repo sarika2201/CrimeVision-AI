@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { haversineDistanceKm } from '../utils/geo';
+import { haversineDistanceKm, reverseGeocode } from '../utils/geo';
 
 export type LocationStatus = 'locating' | 'active' | 'denied' | 'unavailable';
 
@@ -15,36 +15,6 @@ const DEFAULT_DISTRICT = 'Current Location';
 /** Minimum movement before re-geocoding (~0.1 mi) */
 const MIN_GEOCODE_KM = 0.16;
 
-/** Reverse-geocode via Nominatim; returns a human-readable district name. */
-async function nominatimReverse(lat: number, lng: number): Promise<string> {
-  try {
-    const res = await fetch(
-      `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`,
-      {
-        headers: {
-          'Accept-Language': 'en',
-          'User-Agent': 'CrimeVision-AI/1.0',
-        },
-      }
-    );
-    if (!res.ok) return DEFAULT_DISTRICT;
-    const data = await res.json();
-    const addr = (data.address ?? {}) as Record<string, string>;
-    return (
-      addr.suburb ??
-      addr.neighbourhood ??
-      addr.city_district ??
-      addr.quarter ??
-      addr.county ??
-      addr.city ??
-      addr.town ??
-      DEFAULT_DISTRICT
-    );
-  } catch {
-    return DEFAULT_DISTRICT;
-  }
-}
-
 /**
  * Tracks the device's live GPS position and reverse-geocodes it into a
  * district name. Only re-geocodes when the device has moved ≥ 0.1 mi, with
@@ -59,12 +29,12 @@ export function useLiveLocation(): LiveLocationResult {
   const debounceRef = useRef<number | null>(null);
 
   useEffect(() => {
-    /** Schedule a debounced Nominatim request. Cancels any pending call. */
+    /** Schedule a debounced reverse-geocode request. Cancels any pending call. */
     const scheduleGeocode = (lat: number, lng: number) => {
       if (debounceRef.current != null) window.clearTimeout(debounceRef.current);
       debounceRef.current = window.setTimeout(async () => {
-        const name = await nominatimReverse(lat, lng);
-        setDistrict(name);
+        const name = await reverseGeocode(lat, lng, 'district');
+        setDistrict(name ?? DEFAULT_DISTRICT);
         lastGeocodedRef.current = [lat, lng];
       }, 1500);
     };

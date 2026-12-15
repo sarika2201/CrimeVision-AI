@@ -1,9 +1,11 @@
 import 'leaflet/dist/leaflet.css';
 import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { MapContainer, TileLayer, Marker, Popup, Polyline, CircleMarker, useMap } from 'react-leaflet';
+import { MapContainer, Marker, Popup, Polyline, CircleMarker, useMap } from 'react-leaflet';
+import { MapTileLayer } from '../components/MapTileLayer';
 import L from 'leaflet';
 import { RouteOption, IncidentAlert } from '../types';
+import { reverseGeocode } from '../utils/geo';
 // Fix leaflet default icon path issue with bundlers
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -384,23 +386,13 @@ export const MapView: React.FC<MapViewProps> = () => {
   useEffect(() => {
     if (!userPos) return;
     const timeoutId = window.setTimeout(async () => {
-      try {
-        const response = await fetch(
-          'https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + userPos[0] + '&lon=' + userPos[1]
-        );
-        if (!response.ok) return;
-        const data = await response.json();
-        const address = (data.address ?? {}) as Record<string, string>;
-        const place = [
-          address.road,
-          address.suburb ?? address.neighbourhood ?? address.city_district ?? address.city ?? address.town,
-        ].filter(Boolean).join(', ') || data.display_name;
-        if (!place) return;
-        setLocationName(place);
-        if (isLiveOriginRef.current) setOrigin(place);
-      } catch {
+      const place = await reverseGeocode(userPos[0], userPos[1], 'place');
+      if (!place) {
         setLocationName('Current Location');
+        return;
       }
+      setLocationName(place);
+      if (isLiveOriginRef.current) setOrigin(place);
     }, 900);
     return () => window.clearTimeout(timeoutId);
   }, [userPos]);
@@ -491,10 +483,7 @@ export const MapView: React.FC<MapViewProps> = () => {
           )}
 
           {/* Light OpenStreetMap tiles keep route overlays readable. */}
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-            url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-          />
+          <MapTileLayer />
 
           {/* User position */}
           {userPos && <LiveUserMarker position={userPos} />}
@@ -865,10 +854,7 @@ export const MapView: React.FC<MapViewProps> = () => {
                   </React.Fragment>
                 )}
 
-              <TileLayer
-                attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                url="https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png"
-              />
+              <MapTileLayer />
 
               {userPos && <LiveUserMarker position={userPos} />}
 
