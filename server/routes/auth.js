@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import { config } from '../config/config.js';
 import User from '../models/User.js';
 import { requireAuth } from '../middleware/auth.js';
+import { PUBLIC_DEMO_ACCOUNT } from '../../shared/demoAccount.js';
 
 const router = express.Router();
 const isDbConnected = () => mongoose.connection.readyState === 1;
@@ -16,10 +17,11 @@ const sessionCookieOptions = {
 
 // Optional development-only fallback users get passwords from private environment values.
 // Persistent deployments must provision demo accounts in MongoDB with the seed script.
+const { password: publicDemoPassword, ...publicDemoUser } = PUBLIC_DEMO_ACCOUNT;
 const mockUsers = process.env.NODE_ENV === 'production' ? [] : [
   {
-    id: 'mock-citizen-1', name: 'Citizen Jane Doe', email: 'citizen@crimevision.ai',
-    password: process.env.DEMO_CITIZEN_PASSWORD, role: 'citizen',
+    id: 'mock-citizen-1', ...publicDemoUser,
+    passwordHash: bcrypt.hashSync(publicDemoPassword, 10),
   },
   {
     id: 'mock-authority-1', name: 'Authority Response Coordinator', email: 'authority@crimevision.ai',

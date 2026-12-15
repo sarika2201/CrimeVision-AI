@@ -1,17 +1,13 @@
 import { existsSync } from 'node:fs';
 import dotenv from 'dotenv';
 import bcrypt from 'bcrypt';
+import { PUBLIC_DEMO_ACCOUNT } from '../../shared/demoAccount.js';
 
 const defaultEnvPath = existsSync('.env') ? '.env' : 'server/.env';
 dotenv.config({ path: process.env.ENV_FILE || defaultEnvPath, quiet: true });
 
 const demoUsers = [
-  {
-    name: 'Citizen Jane Doe',
-    email: 'citizen@crimevision.ai',
-    password: process.env.DEMO_CITIZEN_PASSWORD,
-    role: 'citizen',
-  },
+  PUBLIC_DEMO_ACCOUNT,
   {
     name: 'Authority Response Coordinator',
     email: 'authority@crimevision.ai',
@@ -29,7 +25,10 @@ const demoUsers = [
   },
 ];
 
-const invalidPassword = demoUsers.find((user) => typeof user.password !== 'string' || user.password.length < 10);
+const invalidPassword = demoUsers.find((user) =>
+  user.email !== PUBLIC_DEMO_ACCOUNT.email &&
+  (typeof user.password !== 'string' || user.password.length < 10)
+);
 if (invalidPassword) {
   console.error(`Set ${invalidPassword.role.toUpperCase()} demo password in the environment (minimum 10 characters).`);
   process.exit(1);
@@ -46,7 +45,7 @@ if (!(await connectDB())) {
 let created = 0;
 let preserved = 0;
 
-for (const { password, ...account } of demoUsers) {
+for (const { password, ...account } of demoUsers.filter((user) => user.password)) {
   const email = account.email.toLowerCase();
   if (await User.exists({ email })) {
     preserved += 1;
