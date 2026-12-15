@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { apiFetch } from '../utils/api';
 
 interface AIChatDrawerProps {
   isOpen: boolean;
@@ -30,7 +31,7 @@ export const AIChatDrawer: React.FC<AIChatDrawerProps> = ({ isOpen, onClose }) =
     setLoading(true);
 
     try {
-      const res = await fetch('/api/chat-advisor', {
+      const res = await apiFetch('/api/chat-advisor', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: userMsg })

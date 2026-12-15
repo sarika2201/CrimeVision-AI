@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { IncidentAlert } from '../types';
 import { useAuth } from '../context/AuthContext';
+import { apiFetch } from '../utils/api';
 
 interface ReportModalProps {
   isOpen: boolean;
@@ -38,7 +39,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, onAdd
       // 1. Analyze report via AI Triage endpoint
       let data: any = {};
       try {
-        const res = await fetch('/api/analyze-report', {
+        const res = await apiFetch('/api/analyze-report', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ category, location, description })
@@ -71,7 +72,7 @@ export const ReportModal: React.FC<ReportModalProps> = ({ isOpen, onClose, onAdd
         if (user) incidentData.append('userId', user.id);
         if (photo) incidentData.append('photos', photo);
 
-        const postRes = await fetch('/api/incidents', {
+        const postRes = await apiFetch('/api/incidents', {
           method: 'POST',
           credentials: 'include',
           body: incidentData,

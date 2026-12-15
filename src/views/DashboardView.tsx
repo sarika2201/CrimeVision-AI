@@ -9,6 +9,7 @@ import { INITIAL_SAFETY_INDEX } from '../data/mockData';
 import { useIncidentSocket } from '../hooks/useIncidentSocket';
 import { useLiveLocation } from '../hooks/useLiveLocation';
 import { haversineDistanceMi, haversineDistanceKm, formatDistanceMi } from '../utils/geo';
+import { apiFetch } from '../utils/api';
 
 // ─── Leaflet icon fix (prevents broken-image markers in Vite) ────────────────
 delete (L.Icon.Default.prototype as any)._getIconUrl;
@@ -199,7 +200,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       setIncidentsLoading(true);
       setIncidentsError(null);
       try {
-        const res = await fetch('/api/incidents', { credentials: 'include' });
+        const res = await apiFetch('/api/incidents', { credentials: 'include' });
         const json = await res.json().catch(() => null);
         if (!res.ok || !json?.success || !Array.isArray(json.data)) {
           throw new Error(json?.message || `Failed to load incidents (${res.status})`);

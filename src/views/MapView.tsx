@@ -6,6 +6,7 @@ import { MapTileLayer } from '../components/MapTileLayer';
 import L from 'leaflet';
 import { RouteOption, IncidentAlert } from '../types';
 import { reverseGeocode } from '../utils/geo';
+import { apiFetch } from '../utils/api';
 // Fix leaflet default icon path issue with bundlers
 delete (L.Icon.Default.prototype as any)._getIconUrl;
 L.Icon.Default.mergeOptions({
@@ -330,7 +331,7 @@ export const MapView: React.FC<MapViewProps> = () => {
   useEffect(() => {
     (async () => {
       try {
-        const res = await fetch('/api/incidents?limit=50');
+        const res = await apiFetch('/api/incidents?limit=50', { credentials: 'include' });
         if (res.ok) {
           const data = await res.json();
           const list: IncidentAlert[] = Array.isArray(data) ? data : (data.incidents ?? []);
@@ -414,7 +415,7 @@ export const MapView: React.FC<MapViewProps> = () => {
     setIsCalculating(true);
     setSearchError(null);
     try {
-      const res = await fetch('/api/saferoute', {
+      const res = await apiFetch('/api/saferoute', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ origin, destination }),

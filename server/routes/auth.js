@@ -8,6 +8,11 @@ import { requireAuth } from '../middleware/auth.js';
 
 const router = express.Router();
 const isDbConnected = () => mongoose.connection.readyState === 1;
+const sessionCookieOptions = {
+  httpOnly: true,
+  sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+  secure: process.env.NODE_ENV === 'production',
+};
 
 // Development-only fallback accounts keep the app demoable without MongoDB.
 const mockUsers = [
@@ -37,9 +42,7 @@ const setSession = (user, statusCode, res) => {
   return res
     .status(statusCode)
     .cookie('token', token, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: process.env.NODE_ENV === 'production',
+      ...sessionCookieOptions,
       maxAge: (config.cookieExpire || 7) * 24 * 60 * 60 * 1000,
     })
     .json({ success: true, user: sanitizeUser(user) });
@@ -92,7 +95,7 @@ router.post('/login', async (req, res, next) => {
 });
 
 router.post('/logout', (_req, res) => {
-  res.clearCookie('token', { httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production' });
+  res.clearCookie('token', sessionCookieOptions);
   return res.json({ success: true });
 });
 

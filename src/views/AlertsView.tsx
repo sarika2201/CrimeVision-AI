@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { IncidentAlert } from '../types';
+import { apiFetch } from '../utils/api';
 import { useIncidentSocket } from '../hooks/useIncidentSocket';
 import { useAuth } from '../context/AuthContext';
 import { useLiveLocation } from '../hooks/useLiveLocation';
@@ -46,7 +47,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
   const fetchIncidents = useCallback(async () => {
     try {
       const url = `/api/incidents${filterSeverity !== 'All' ? `?severity=${encodeURIComponent(filterSeverity)}` : ''}`;
-      const res = await fetch(url);
+      const res = await apiFetch(url, { credentials: 'include' });
       if (res.ok) {
         const json = await res.json();
         if (json.success && Array.isArray(json.data)) {
@@ -94,7 +95,7 @@ export const AlertsView: React.FC<AlertsViewProps> = ({ alerts, onOpenReportModa
     if (!window.confirm('Are you sure you want to delete this incident record?')) return;
     setUpdatingId(id);
     try {
-      const res = await fetch(`/api/incidents/${id}`, {
+      const res = await apiFetch(`/api/incidents/${id}`, {
         method: 'DELETE'
       });
       if (res.ok) {

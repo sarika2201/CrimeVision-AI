@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { User } from '../types';
+import { apiFetch } from '../utils/api';
 
 type Credentials = { email: string; password: string };
 type SignupInput = Credentials & { name: string };
@@ -15,7 +16,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 async function authRequest(path: string, body?: Record<string, string>) {
-  const response = await fetch(path, {
+  const response = await apiFetch(path, {
     method: body ? 'POST' : 'GET',
     credentials: 'include',
     headers: body ? { 'Content-Type': 'application/json' } : undefined,

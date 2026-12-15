@@ -10,6 +10,7 @@ import { BottomNavBar } from './components/BottomNavBar';
 import { EmergencyModal } from './components/EmergencyModal';
 import { ReportModal } from './components/ReportModal';
 import { useAuth } from './context/AuthContext';
+import { apiFetch } from './utils/api';
 
 import { HomeView } from './views/HomeView';
 import { DashboardView } from './views/DashboardView';
@@ -35,7 +36,7 @@ export default function App() {
 
   const fetchAlerts = useCallback(async () => {
     try {
-      const res = await fetch('/api/incidents', { credentials: 'include' });
+      const res = await apiFetch('/api/incidents', { credentials: 'include' });
       if (res.ok) {
         const json = await res.json();
         if (json.success && Array.isArray(json.data)) {

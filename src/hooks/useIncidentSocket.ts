@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { io, Socket } from 'socket.io-client';
 import { IncidentAlert } from '../types';
+import { API_BASE_URL } from '../utils/api';
 
 export const useIncidentSocket = (
   sectorId?: string,
@@ -13,7 +14,7 @@ export const useIncidentSocket = (
 
   useEffect(() => {
     // Connect to Socket.io server
-    const socket = io({
+    const socket = io(API_BASE_URL || undefined, {
       transports: ['websocket', 'polling'],
       reconnection: true,
       reconnectionAttempts: 5,

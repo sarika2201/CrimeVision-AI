@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { IncidentAlert } from '../types';
+import { apiFetch } from '../utils/api';
 
 interface AuthorityDeskViewProps {
   alerts: IncidentAlert[];
@@ -21,7 +22,7 @@ export const AuthorityDeskView: React.FC<AuthorityDeskViewProps> = ({ alerts, au
     setUpdatingId(id);
     setError(null);
     try {
-      const response = await fetch(`/api/incidents/${id}/status`, {
+      const response = await apiFetch(`/api/incidents/${id}/status`, {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { IncidentAlert } from '../types';
+import { apiFetch } from '../utils/api';
 
 interface ReportsViewProps {
   onAddReport: (report: IncidentAlert) => void;
@@ -81,7 +82,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onAddReport }) => {
     try {
       let analysis: any = {};
       try {
-        const response = await fetch('/api/analyze-report', {
+        const response = await apiFetch('/api/analyze-report', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ category: cause, location: address, description, authority })
@@ -114,7 +115,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ onAddReport }) => {
         if (image) incidentData.append('photos', image);
         if (imageUrl) incidentData.append('evidenceUrls', imageUrl);
 
-        const postRes = await fetch('/api/incidents', {
+        const postRes = await apiFetch('/api/incidents', {
           method: 'POST',
           body: incidentData,
         });
