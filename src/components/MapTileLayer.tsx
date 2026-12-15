@@ -3,22 +3,20 @@ import { TileLayer } from 'react-leaflet';
 
 const TILE_PROVIDERS = [
   {
-    name: 'carto',
-    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    subdomains: 'abcd',
-  },
-  {
     name: 'osm',
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    subdomains: 'abc',
+  },
+  {
+    name: 'esri',
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri',
   },
 ] as const;
 
 /**
- * Leaflet TileLayer with automatic fallback from CartoDB to OpenStreetMap
- * when tile requests fail, requiring no map API key.
+ * Leaflet TileLayer using keyless OpenStreetMap tiles with an Esri World
+ * Street Map fallback if tile requests fail.
  */
 export const MapTileLayer: React.FC = () => {
   const [providerIndex, setProviderIndex] = useState(0);
@@ -31,7 +29,6 @@ export const MapTileLayer: React.FC = () => {
       key={provider.name}
       attribution={provider.attribution}
       url={provider.url}
-      subdomains={provider.subdomains}
       eventHandlers={{
         tileload: () => {
           errorCountRef.current = 0;
