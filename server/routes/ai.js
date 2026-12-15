@@ -124,12 +124,12 @@ async function getRoadRoutes(origin, destination) {
   const [destinationLat, destinationLng] = destination;
 
   const primaryResponse = await fetch(
-    `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destinationLng},${destinationLat}?overview=full&geometries=geojson&alternatives=5`,
+    `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destinationLng},${destinationLat}?overview=full&geometries=geojson&alternatives=3`,
     { signal: AbortSignal.timeout(15000) }
   );
   const primaryData = await primaryResponse.json();
   if (!primaryResponse.ok || primaryData.code !== 'Ok' || !Array.isArray(primaryData.routes) || primaryData.routes.length === 0) {
-    throw new Error('No drivable route was found for these locations.');
+    throw new Error(primaryData.message || 'No drivable route was found for these locations.');
   }
 
   const parseRoute = (route) => ({
