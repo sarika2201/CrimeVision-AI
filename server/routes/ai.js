@@ -59,7 +59,7 @@ async function resolveLocation(location) {
     try {
       const response = await fetch(
         `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&q=${encodeURIComponent(query)}`,
-        { headers: { 'User-Agent': 'CrimeVision-AI/1.0' } }
+        { headers: { 'User-Agent': 'CrimeVision-AI/1.0' }, signal: AbortSignal.timeout(8000) }
       );
       const results = await response.json();
       if (response.ok && Array.isArray(results) && results[0]) {
@@ -71,22 +71,28 @@ async function resolveLocation(location) {
   try {
     const response = await fetch(
       `https://photon.komoot.io/api/?limit=8&q=${encodeURIComponent(location)}`,
-      { headers: { 'User-Agent': 'CrimeVision-AI/1.0' } }
+      { headers: { 'User-Agent': 'CrimeVision-AI/1.0' }, signal: AbortSignal.timeout(8000) }
     );
     const data = await response.json();
     const significantWords = normalizedLocation.split(/[^a-z0-9]+/).filter((word) => word.length > 2);
-    const match = Array.isArray(data.features) && data.features.find((feature) => {
+    const features = Array.isArray(data.features) ? data.features : [];
+    const scoredFeatures = features.map((feature) => {
       const properties = feature.properties ?? {};
       const label = Object.values(properties).join(' ').toLowerCase();
-      return significantWords.every((word) => label.includes(word));
+      const matchedWords = significantWords.filter((word) => label.includes(word)).length;
+      return { feature, matchedWords };
     });
+    const minimumWordMatches = Math.max(1, Math.ceil(significantWords.length / 2));
+    const match = scoredFeatures
+      .filter(({ matchedWords }) => matchedWords >= minimumWordMatches)
+      .sort((a, b) => b.matchedWords - a.matchedWords)[0]?.feature;
 
     if (match?.geometry?.coordinates?.length >= 2) {
       return [Number(match.geometry.coordinates[1]), Number(match.geometry.coordinates[0])];
     }
   } catch {}
 
-  return [41.8827, -87.6233];
+  throw new Error(`Could not find "${location}". Try adding the city or a full address.`);
 }
 
 function haversineDistanceKm(a, b) {
@@ -118,7 +124,8 @@ async function getRoadRoutes(origin, destination) {
   const [destinationLat, destinationLng] = destination;
 
   const primaryResponse = await fetch(
-    `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destinationLng},${destinationLat}?overview=full&geometries=geojson&alternatives=5`
+    `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${destinationLng},${destinationLat}?overview=full&geometries=geojson&alternatives=5`,
+    { signal: AbortSignal.timeout(15000) }
   );
   const primaryData = await primaryResponse.json();
   if (!primaryResponse.ok || primaryData.code !== 'Ok' || !Array.isArray(primaryData.routes) || primaryData.routes.length === 0) {
@@ -132,33 +139,6 @@ async function getRoadRoutes(origin, destination) {
   });
 
   const allRoutes = primaryData.routes.map(parseRoute);
-
-  const midLat = (originLat + destinationLat) / 2;
-  const midLng = (originLng + destinationLng) / 2;
-  const dLat = destinationLat - originLat;
-  const dLng = destinationLng - originLng;
-  const perpLength = Math.hypot(dLat, dLng) || 1;
-  const perpLat = -dLng / perpLength;
-  const perpLng = dLat / perpLength;
-
-  const nudgeOffsets = [0.008, -0.008, 0.016, -0.016, 0.006];
-  const waypointFetches = nudgeOffsets.map(async (offset) => {
-    try {
-      const wpLat = midLat + perpLat * offset;
-      const wpLng = midLng + perpLng * offset;
-      const r = await fetch(
-        `https://router.project-osrm.org/route/v1/driving/${originLng},${originLat};${wpLng},${wpLat};${destinationLng},${destinationLat}?overview=full&geometries=geojson`
-      );
-      const d = await r.json();
-      if (r.ok && d.code === 'Ok' && Array.isArray(d.routes) && d.routes.length > 0) {
-        return parseRoute(d.routes[0]);
-      }
-    } catch {}
-    return null;
-  });
-
-  const waypointRoutes = (await Promise.all(waypointFetches)).filter(Boolean);
-  allRoutes.push(...waypointRoutes);
 
   const distinct = [];
   for (const route of allRoutes) {

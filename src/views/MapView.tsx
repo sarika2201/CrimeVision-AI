@@ -419,12 +419,13 @@ export const MapView: React.FC<MapViewProps> = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ origin, destination }),
+        signal: AbortSignal.timeout(45000),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error(data.error || 'Unable to find a route for these locations.');
+        throw new Error(data?.error || `Route service request failed (${res.status}).`);
       }
-      if (data && data.routes && data.routes.length > 0) {
+      if (Array.isArray(data?.routes) && data.routes.length > 0) {
         // Ensure latLngCoords present (fallback compute if server omits)
         const enriched: RouteOption[] = data.routes.map((r: RouteOption) => ({
           ...r,
@@ -440,7 +441,9 @@ export const MapView: React.FC<MapViewProps> = () => {
       }
     } catch (err) {
       console.error('Safe route search failed:', err);
-      const errorMessage = err instanceof Error ? err.message : 'Unable to find a route for these locations.';
+      const errorMessage = err instanceof Error && err.name === 'TimeoutError'
+        ? 'Route search took too long. Please try again.'
+        : err instanceof Error ? err.message : 'Unable to find a route for these locations.';
       setSearchError(errorMessage);
       setAnalysisText(`Route search failed: ${errorMessage}`);
     } finally {
