@@ -409,7 +409,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   // ── JSX ───────────────────────────────────────────────────────────────────
   return (
-    <div className="max-w-7xl mx-auto px-4 md:px-8 py-6 space-y-6 pt-20 pb-24 md:pb-12">
+    <div className="mx-auto w-full max-w-[1800px] px-4 py-6 space-y-6 pt-20 pb-24 md:px-8 md:pb-12">
 
       {/* ── Welcome Header ── */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 glass-card p-6 rounded-2xl">
