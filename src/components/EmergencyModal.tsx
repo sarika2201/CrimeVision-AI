@@ -38,7 +38,7 @@ export const EmergencyModal: React.FC<EmergencyModalProps> = ({ isOpen, onClose 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#11131b] animate-fade-in">
       <div className="w-full max-w-lg glass-panel rounded-2xl border border-[#ffb4ab]/40 p-6 shadow-[0_0_50px_rgba(147,0,10,0.6)] relative overflow-hidden text-center">
         {/* Background Flashing Light */}
         <div className={`absolute -top-20 -left-20 w-60 h-60 bg-red-600/20 rounded-full blur-3xl pointer-events-none ${sirenActive ? 'animate-pulse' : ''}`}></div>
